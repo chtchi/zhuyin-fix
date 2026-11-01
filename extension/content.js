@@ -1,0 +1,263 @@
+// 注音救星 content script: grab the gibberish, replace it with Chinese, show a candidate panel.
+(() => {
+  if (window.__zhuyinFix) return;
+  window.__zhuyinFix = true;
+
+  const send = (msg) => chrome.runtime.sendMessage(msg);
+  const PAGE = 9;
+
+  // ---------- text grabbing / replacing ----------
+  const isAsciiTyping = (c) => (c >= ' ' && c <= '~') || c === ' ';
+  function trailingRun(s) {
+    let i = s.length;
+    while (i > 0 && isAsciiTyping(s[i - 1])) i--;
+    return s.slice(i).replace(/^[\s ]+/, '');
+  }
+  const normalize = (s) => s.replace(/ /g, ' ');
+  const charLen = (s) => [...s].length;
+
+  function deepActive() {
+    let el = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    return el;
+  }
+  const isTextInput = (el) =>
+    el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && /^(text|search|url|tel|)$/i.test(el.type)));
+
+  // trailing ASCII run before the caret, trimmed to where the gibberish actually starts
+  async function gibberishBefore(text) {
+    const run = trailingRun(text);
+    if (!run) return '';
+    const start = await send({ type: 'zf-start', text: normalize(run) });
+    return run.slice(typeof start === 'number' ? start : 0);
+  }
+
+  async function grab() {
+    const el = deepActive();
+    if (isTextInput(el)) {
+      let s = el.selectionStart, e = el.selectionEnd;
+      if (s === e) s = e - (await gibberishBefore(el.value.slice(0, e))).length;
+      const raw = el.value.slice(s, e);
+      return raw.trim() && { kind: 'input', el, start: s, raw };
+    }
+    const sel = getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    const editable = el && (el.isContentEditable || el.closest?.('[contenteditable]'));
+    if (sel.isCollapsed) {
+      if (!editable) return null;
+      const r0 = sel.getRangeAt(0).cloneRange();
+      sel.modify('extend', 'backward', 'lineboundary');
+      const before = sel.toString();
+      sel.removeAllRanges();
+      sel.addRange(r0);
+      const run = await gibberishBefore(before);
+      sel.removeAllRanges();
+      sel.addRange(r0);
+      if (!run) return null;
+      for (let i = 0; i < charLen(run); i++) sel.modify('extend', 'backward', 'character');
+    }
+    const raw = sel.toString();
+    if (!raw.trim()) return null;
+    return { kind: editable ? 'editable' : 'readonly', el, raw };
+  }
+
+  function insertText(text) {
+    return document.execCommand('insertText', false, text);
+  }
+
+  // Replace the currently-converted span (session.len chars) with newText.
+  function replaceSpan(s, newText) {
+    if (s.kind === 'input') {
+      const { el } = s;
+      el.focus();
+      el.setSelectionRange(s.start, s.start + s.len);
+      if (!insertText(newText)) {
+        el.setRangeText(newText, s.start, s.start + s.len, 'end');
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    } else if (s.kind === 'editable') {
+      const sel = getSelection();
+      if (s.len != null) {
+        sel.collapseToEnd();
+        for (let i = 0; i < charLen(s.text); i++) sel.modify('extend', 'backward', 'character');
+      }
+      insertText(newText);
+    }
+    s.len = newText.length;
+    s.text = newText;
+  }
+
+  // ---------- UI (shadow DOM so page CSS can't break it) ----------
+  const host = document.createElement('div');
+  host.style.cssText = 'all:initial;position:fixed;z-index:2147483647;top:0;left:0;';
+  const root = host.attachShadow({ mode: 'closed' });
+  root.innerHTML = `<style>
+    :host { --bg:#fffdf8; --fg:#1f1d1a; --muted:#7a746b; --line:#e6dfd3; --accent:#c2410c; --accent-bg:#fff1e6; }
+    @media (prefers-color-scheme: dark) { :host { --bg:#22201d; --fg:#f2eee8; --muted:#a39d93; --line:#3a3631; --accent:#fb923c; --accent-bg:#3b2a1d; } }
+    .panel { position:fixed; font:15px/1.4 system-ui,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif; color:var(--fg);
+      background:var(--bg); border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.18);
+      padding:8px; min-width:220px; max-width:min(560px, calc(100vw - 16px)); }
+    .chips { display:flex; flex-wrap:wrap; gap:2px; margin-bottom:6px; }
+    .chip { padding:2px 4px; border-radius:6px; cursor:pointer; font-size:18px; border-bottom:2px solid transparent; }
+    .chip.lit { cursor:default; color:var(--muted); }
+    .chip.active { background:var(--accent-bg); border-bottom-color:var(--accent); }
+    .chip.pinned:not(.active) { border-bottom-color:var(--line); }
+    .cands { display:flex; flex-wrap:wrap; gap:4px; border-top:1px solid var(--line); padding-top:6px; }
+    .cand { padding:2px 8px; border-radius:6px; cursor:pointer; font-size:16px; }
+    .cand:hover { background:var(--accent-bg); }
+    .cand b { color:var(--muted); font-weight:500; font-size:12px; margin-right:3px; }
+    .hint { color:var(--muted); font-size:11.5px; margin-top:6px; }
+    .toast { position:fixed; font:13px system-ui,sans-serif; color:var(--fg); background:var(--bg); border:1px solid var(--line);
+      border-radius:8px; padding:6px 10px; box-shadow:0 6px 20px rgba(0,0,0,.15); }
+  </style><div class="panel" hidden><div class="chips"></div><div class="cands"></div>
+  <div class="hint">←→ 選詞 · 1–9 選字 · ↑↓ 翻頁 · Enter 確定 · Esc 關閉 · Ctrl+Z 復原</div></div>
+  <div class="toast" hidden></div>`;
+  const panel = root.querySelector('.panel');
+  const chipsEl = root.querySelector('.chips');
+  const candsEl = root.querySelector('.cands');
+  const toastEl = root.querySelector('.toast');
+  panel.addEventListener('mousedown', (e) => e.preventDefault()); // keep focus in the text box
+
+  let session = null;
+
+  function ensureHost() {
+    if (!host.isConnected) document.documentElement.appendChild(host);
+  }
+
+  function anchorRect(s) {
+    if (s.kind === 'editable') {
+      const sel = getSelection();
+      if (sel.rangeCount) {
+        const r = sel.getRangeAt(0).getBoundingClientRect();
+        if (r.width || r.height) return r;
+      }
+    }
+    return s.el?.getBoundingClientRect?.() ?? { left: 20, bottom: 20, top: 20 };
+  }
+
+  function place(el, rect) {
+    el.style.left = Math.max(8, Math.min(rect.left, innerWidth - el.offsetWidth - 8)) + 'px';
+    const below = rect.bottom + 6;
+    el.style.top = (below + el.offsetHeight > innerHeight ? Math.max(8, rect.top - el.offsetHeight - 6) : below) + 'px';
+  }
+
+  let toastTimer;
+  function toast(msg, rect) {
+    ensureHost();
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    place(toastEl, rect ?? { left: innerWidth / 2 - 100, bottom: 40, top: 40 });
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toastEl.hidden = true), 2500);
+  }
+
+  async function render() {
+    const s = session;
+    chipsEl.textContent = '';
+    for (const seg of s.result.segments) {
+      const c = document.createElement('span');
+      c.className = 'chip';
+      if (seg.type === 'lit') {
+        c.classList.add('lit');
+        c.textContent = seg.text;
+      } else {
+        c.textContent = seg.word;
+        c.title = seg.reading.replaceAll('-', ' ');
+        if (seg.start === s.active) c.classList.add('active');
+        if (s.pins.has(seg.start)) c.classList.add('pinned');
+        c.onclick = () => { s.active = seg.start; s.page = 0; loadCands(); };
+      }
+      chipsEl.appendChild(c);
+    }
+    if (!s.cands) s.cands = await send({ type: 'zf-candidates', syllables: s.result.syllables, pos: s.active });
+    if (session !== s) return;
+    candsEl.textContent = '';
+    s.cands.slice(s.page * PAGE, s.page * PAGE + PAGE).forEach((cand, i) => {
+      const c = document.createElement('span');
+      c.className = 'cand';
+      c.innerHTML = `<b>${i + 1}</b>`;
+      c.append(cand.word);
+      c.onclick = () => choose(cand);
+      candsEl.appendChild(c);
+    });
+    panel.hidden = false;
+    place(panel, anchorRect(s));
+  }
+
+  function loadCands() {
+    session.cands = null;
+    render();
+  }
+
+  async function choose(cand) {
+    const s = session;
+    const pos = s.active;
+    for (const [p, pin] of [...s.pins]) if (p < pos + cand.len && pos < p + pin.len) s.pins.delete(p);
+    s.pins.set(pos, { len: cand.len, word: cand.word, reading: cand.reading });
+    s.result = await send({ type: 'zf-decode', text: s.raw, pins: [...s.pins] });
+    replaceSpan(s, s.result.text);
+    // move to the next word after the chosen one, like an IME
+    const words = s.result.segments.filter((x) => x.type === 'word');
+    s.active = (words.find((x) => x.start >= pos + cand.len) ?? words.find((x) => x.start === pos) ?? words[0]).start;
+    s.page = 0;
+    loadCands();
+  }
+
+  function close() {
+    if (!session) return;
+    const pairs = [...session.pins.values()].map((p) => [p.reading, p.word]);
+    if (pairs.length) send({ type: 'zf-learn', pairs });
+    session = null;
+    panel.hidden = true;
+  }
+
+  function moveActive(dir) {
+    const words = session.result.segments.filter((x) => x.type === 'word');
+    const i = words.findIndex((x) => x.start === session.active);
+    const next = words[Math.max(0, Math.min(words.length - 1, i + dir))];
+    if (next) { session.active = next.start; session.page = 0; loadCands(); }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (!session) return;
+    const k = e.key;
+    let handled = true;
+    if (k === 'ArrowLeft') moveActive(-1);
+    else if (k === 'ArrowRight') moveActive(1);
+    else if (k === 'ArrowDown') { if ((session.page + 1) * PAGE < (session.cands?.length ?? 0)) { session.page++; render(); } }
+    else if (k === 'ArrowUp') { if (session.page > 0) { session.page--; render(); } }
+    else if (/^[1-9]$/.test(k) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const c = session.cands?.[session.page * PAGE + Number(k) - 1];
+      if (c) choose(c);
+    } else if (k === 'Enter' || k === 'Escape') close();
+    else { handled = false; if (!['Shift', 'Control', 'Alt', 'Meta'].includes(k)) close(); }
+    if (handled) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  document.addEventListener('mousedown', (e) => { if (session && !e.composedPath().includes(host)) close(); }, true);
+
+  async function trigger() {
+    close();
+    const g = await grab();
+    if (!g) return toast('沒有找到可以轉換的文字：先選取亂碼，或把游標放在亂碼後面');
+    const raw = normalize(g.raw);
+    const result = await send({ type: 'zf-decode', text: raw, pins: [] });
+    if (!result || result.error) return toast('轉換失敗：' + (result?.error ?? '背景程式沒有回應'));
+    ensureHost();
+    if (g.kind === 'readonly') {
+      // Not editable: just show the result so it can be copied.
+      try { await navigator.clipboard.writeText(result.text); } catch {}
+      return toast(`${result.text}（已複製）`, getSelection().getRangeAt(0).getBoundingClientRect());
+    }
+    session = { ...g, raw, result, pins: new Map(), page: 0, cands: null, len: null, text: null };
+    if (g.kind === 'input') session.len = g.raw.length;
+    replaceSpan(session, result.text);
+    const first = result.segments.find((x) => x.type === 'word');
+    if (!first) { session = null; return; }
+    session.active = first.start;
+    render();
+  }
+
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg?.type === 'zf-trigger' && document.hasFocus()) trigger();
+  });
+})();
