@@ -1,7 +1,8 @@
 // 注音救星 content script: grab the gibberish, replace it with Chinese, show a candidate panel.
 (() => {
-  if (window.__zhuyinFix) return;
-  window.__zhuyinFix = true;
+  // Skip if a live copy is already here; replace a stale one left over from before an extension reload.
+  if (window.__zhuyinFixAlive?.()) return;
+  window.__zhuyinFixAlive = () => { try { return !!chrome.runtime?.id; } catch { return false; } };
 
   const send = (msg) => chrome.runtime.sendMessage(msg);
   const PAGE = 9;
@@ -257,7 +258,9 @@
     render();
   }
 
-  chrome.runtime.onMessage.addListener((msg) => {
-    if (msg?.type === 'zf-trigger' && document.hasFocus()) trigger();
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg?.type !== 'zf-trigger') return;
+    sendResponse(true); // tells the background the script is alive
+    if (msg.force || document.hasFocus()) trigger();
   });
 })();
