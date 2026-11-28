@@ -130,6 +130,10 @@
   function ensureHost() {
     if (!host.isConnected) document.documentElement.appendChild(host);
   }
+  // One-shot: when nothing is showing, take our element out of the page entirely.
+  function maybeDetach() {
+    if (!session && toastEl.hidden) host.remove();
+  }
 
   function anchorRect(s) {
     if (s.kind === 'editable') {
@@ -155,7 +159,7 @@
     toastEl.hidden = false;
     place(toastEl, rect ?? { left: innerWidth / 2 - 100, bottom: 40, top: 40 });
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toastEl.hidden = true), 2500);
+    toastTimer = setTimeout(() => { toastEl.hidden = true; maybeDetach(); }, 2500);
   }
 
   async function render() {
@@ -247,6 +251,10 @@
     if (!session) return;
     session = null;
     panel.hidden = true;
+    // Stop listening to the page as soon as the panel is gone.
+    window.removeEventListener('keydown', onKeydown, true);
+    document.removeEventListener('mousedown', onMousedown, true);
+    maybeDetach();
   }
 
   function moveActive(dir) {
@@ -256,7 +264,7 @@
     if (next) { session.active = next.start; return loadCands(); }
   }
 
-  window.addEventListener('keydown', (e) => {
+  function onKeydown(e) {
     if (!session) return;
     const k = e.key;
     let handled = true;
@@ -268,8 +276,10 @@
     else if (k === 'Enter' || k === 'Escape') close();
     else { handled = false; if (!['Shift', 'Control', 'Alt', 'Meta'].includes(k)) close(); }
     if (handled) { e.preventDefault(); e.stopPropagation(); }
-  }, true);
-  document.addEventListener('mousedown', (e) => { if (session && !e.composedPath().includes(host)) close(); }, true);
+  }
+  function onMousedown(e) {
+    if (session && !e.composedPath().includes(host)) close();
+  }
 
   async function trigger() {
     close();
@@ -288,8 +298,11 @@
     if (g.kind === 'input') session.len = g.raw.length;
     replaceSpan(session, result.text);
     const first = result.segments.find((x) => x.type === 'word');
-    if (!first) { session = null; return; }
+    if (!first) { session = null; maybeDetach(); return; }
     session.active = first.start;
+    // Listen to keys/clicks only while the panel is open.
+    window.addEventListener('keydown', onKeydown, true);
+    document.addEventListener('mousedown', onMousedown, true);
     render();
   }
 

@@ -20,15 +20,16 @@ async function trigger(tabId, frameId) {
     // No content script yet: tab was opened before the extension was installed/updated.
   }
   try {
-    await chrome.scripting.executeScript({
-      target: frameId == null ? { tabId, allFrames: true } : { tabId, frameIds: [frameId] },
-      files: ['content.js'],
-    });
+    // One-shot: the script is only put into the page now, when the user asked for it
+    // (pressing the shortcut / using the menu grants temporary activeTab access).
+    const inject = (target) => chrome.scripting.executeScript({ target, files: ['content.js'] });
+    if (frameId != null) await inject({ tabId, frameIds: [frameId] });
+    else await inject({ tabId, allFrames: true }).catch(() => inject({ tabId, frameIds: [0] }));
     await chrome.tabs.sendMessage(tabId, msg, opts);
   } catch (e) {
     // Pages like chrome://, the Web Store or the PDF viewer can't be scripted.
     console.warn('zhuyin-fix: cannot run on this page', e);
-    chrome.action.setBadgeBackgroundColor({ color: '#c2410c', tabId });
+    chrome.action.setBadgeBackgroundColor({ color: '#cf222e', tabId });
     chrome.action.setBadgeText({ text: '!', tabId });
     chrome.action.setTitle({ title: '注音救星：這個頁面不能使用（例如 chrome:// 或線上應用程式商店）', tabId });
     setTimeout(() => chrome.action.setBadgeText({ text: '', tabId }), 4000);
