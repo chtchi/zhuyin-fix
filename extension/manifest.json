@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "注音救星 Zhuyin Fix",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "忘記切注音？選取亂碼（例如 su3cl3）後，按 Alt+Z，轉回中文。",
   "permissions": [
     "storage",

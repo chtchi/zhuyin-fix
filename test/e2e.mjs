@@ -42,9 +42,12 @@ const words = r.segments.filter((s) => s.type === 'word');
 const idx = words.findIndex((s) => s.word === '在');
 for (let i = 0; i < idx; i++) await page.keyboard.press('ArrowRight');
 const cands = engine.candidates(r.syllables, words[idx].start, dict);
+const from = cands.findIndex((c) => c.word === '在' && c.len === 1);
 const ci = cands.findIndex((c) => c.word === '再');
-for (let p = 0; p < Math.floor(ci / 9); p++) await page.keyboard.press('ArrowDown');
-await page.keyboard.press(String((ci % 9) + 1)); await page.waitForTimeout(800);
+const tabs = (ci - from + cands.length) % cands.length;
+for (let t = 0; t < tabs; t++) await page.keyboard.press('Tab');
+await page.waitForTimeout(800);
+check('Tab cycles in place', await val('#ta'), '這個問題我們下次開會再討論');
 await page.screenshot({ path: OUT + '/picked.png' });
 await page.keyboard.press('Enter'); await page.waitForTimeout(800);
 check('after pick 再', await val('#ta'), '這個問題我們下次開會再討論');
@@ -67,6 +70,18 @@ check('contenteditable', (await val('#ce')).replace(/ /g, ' '), 'OK 我記得�
 // 7. typing a normal letter closes panel and is typed
 await page.keyboard.type('!');
 check('keeps typing after', (await val('#ce')).replace(/ /g, ' '), 'OK 我記得休息!');
+// 7b. digits are no longer swallowed by the panel
+await page.fill('#ta', ''); await page.click('#ta'); await page.keyboard.type('su3cl3');
+await trig(); await page.waitForTimeout(800); await page.keyboard.type('123');
+check('digits pass through', await val('#ta'), '你好123');
+await page.keyboard.press('Escape');
+// 7c. Shift+Tab goes back
+await page.fill('#ta', ''); await page.click('#ta'); await page.keyboard.type('su3cl3');
+await trig(); await page.waitForTimeout(800);
+await page.keyboard.press('Tab'); await page.waitForTimeout(400);
+await page.keyboard.press('Shift+Tab'); await page.waitForTimeout(400);
+check('Tab then Shift+Tab restores', await val('#ta'), '你好');
+await page.keyboard.press('Enter');
 // 8. English words kept
 await page.fill('#ta', ''); await page.click('#ta'); await page.keyboard.type('su3ul4eo3ji3 access 8 ');
 await trig(); await page.waitForTimeout(800); await page.keyboard.press('Escape');

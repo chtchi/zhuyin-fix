@@ -109,15 +109,15 @@
     .chip.pinned:not(.active) { box-shadow:inset 0 -1px 0 var(--muted); }
     .cands { display:flex; flex-wrap:wrap; gap:2px; padding:5px 6px; background:var(--soft); border-top:1px solid var(--line); }
     .cand { padding:2px 8px 2px 6px; border-radius:4px; cursor:pointer; font-size:16px; }
-    .cand:hover { background:var(--accent); color:#fff; }
-    .cand:hover b { color:inherit; opacity:.8; }
-    .cand b { color:var(--muted); font:500 11px ui-monospace,SFMono-Regular,Consolas,monospace; margin-right:4px; vertical-align:1px; }
+    .cand:hover { background:var(--line); }
+    .cand.sel { background:var(--accent); color:#fff; }
+    .more { margin-left:auto; align-self:center; color:var(--muted); font-size:11px; padding:0 4px; }
     .hint { color:var(--muted); font-size:11px; padding:4px 10px 6px; border-top:1px solid var(--line); }
     kbd { font:10.5px ui-monospace,SFMono-Regular,Consolas,monospace; padding:0 3px; border:1px solid var(--line); border-radius:3px; }
     .toast { position:fixed; font:13px system-ui,-apple-system,"Segoe UI","Microsoft JhengHei",sans-serif; color:var(--fg); background:var(--bg);
       border:1px solid var(--line); border-radius:6px; padding:6px 10px; box-shadow:var(--shadow); }
   </style><div class="panel" hidden><div class="chips"></div><div class="cands"></div>
-  <div class="hint"><kbd>←</kbd><kbd>→</kbd> 換詞　<kbd>1</kbd>–<kbd>9</kbd> 選字　<kbd>↑</kbd><kbd>↓</kbd> 翻頁　<kbd>Enter</kbd> 完成　<kbd>Ctrl</kbd>+<kbd>Z</kbd> 還原</div></div>
+  <div class="hint"><kbd>Tab</kbd> 換字　<kbd>←</kbd><kbd>→</kbd> 換詞　<kbd>Enter</kbd> 完成　<kbd>Ctrl</kbd>+<kbd>Z</kbd> 還原</div></div>
   <div class="toast" hidden></div>`;
   const panel = root.querySelector('.panel');
   const chipsEl = root.querySelector('.chips');
@@ -172,42 +172,75 @@
         c.title = seg.reading.replaceAll('-', ' ');
         if (seg.start === s.active) c.classList.add('active');
         if (s.pins.has(seg.start)) c.classList.add('pinned');
-        c.onclick = () => { s.active = seg.start; s.page = 0; loadCands(); };
+        c.onclick = () => { s.active = seg.start; loadCands(); };
       }
       chipsEl.appendChild(c);
     }
-    if (!s.cands) s.cands = await send({ type: 'zf-candidates', syllables: s.result.syllables, pos: s.active });
+    if (!s.cands) {
+      s.cands = await send({ type: 'zf-candidates', syllables: s.result.syllables, pos: s.active });
+      // highlight whatever is currently shown for this word
+      const seg = s.result.segments.find((x) => x.type === 'word' && x.start === s.active);
+      s.sel = s.cands.findIndex((c) => seg && c.word === seg.word && c.len === seg.len);
+    }
     if (session !== s) return;
     candsEl.textContent = '';
-    s.cands.slice(s.page * PAGE, s.page * PAGE + PAGE).forEach((cand, i) => {
+    const page = Math.floor(Math.max(s.sel, 0) / PAGE);
+    s.cands.slice(page * PAGE, page * PAGE + PAGE).forEach((cand, i) => {
       const c = document.createElement('span');
-      c.className = 'cand';
-      c.innerHTML = `<b>${i + 1}</b>`;
-      c.append(cand.word);
-      c.onclick = () => choose(cand);
+      c.className = 'cand' + (page * PAGE + i === s.sel ? ' sel' : '');
+      c.textContent = cand.word;
+      c.onclick = () => run(() => apply(cand, true));
       candsEl.appendChild(c);
     });
+    if (s.cands.length > PAGE) {
+      const more = document.createElement('span');
+      more.className = 'more';
+      more.textContent = `${page + 1}/${Math.ceil(s.cands.length / PAGE)}`;
+      candsEl.appendChild(more);
+    }
     panel.hidden = false;
     place(panel, anchorRect(s));
   }
 
   function loadCands() {
     session.cands = null;
-    render();
+    return render();
   }
 
-  async function choose(cand) {
+  // Serialize edits so fast repeated Tab presses apply in order.
+  let queue = Promise.resolve();
+  const run = (fn) => (queue = queue.then(fn).catch(() => {}));
+
+  // Put `cand` in place of the active word. advance=true (mouse pick) moves on to the next word.
+  async function apply(cand, advance) {
     const s = session;
+    if (!s) return;
     const pos = s.active;
     for (const [p, pin] of [...s.pins]) if (p < pos + cand.len && pos < p + pin.len) s.pins.delete(p);
     s.pins.set(pos, { len: cand.len, word: cand.word, reading: cand.reading });
-    s.result = await send({ type: 'zf-decode', text: s.raw, pins: [...s.pins] });
-    replaceSpan(s, s.result.text);
-    // move to the next word after the chosen one, like an IME
-    const words = s.result.segments.filter((x) => x.type === 'word');
-    s.active = (words.find((x) => x.start >= pos + cand.len) ?? words.find((x) => x.start === pos) ?? words[0]).start;
-    s.page = 0;
-    loadCands();
+    const result = await send({ type: 'zf-decode', text: s.raw, pins: [...s.pins] });
+    if (session !== s) return;
+    s.result = result;
+    replaceSpan(s, result.text);
+    if (advance) {
+      const words = result.segments.filter((x) => x.type === 'word');
+      s.active = (words.find((x) => x.start >= pos + cand.len) ?? words.find((x) => x.start === pos) ?? words[0]).start;
+      s.cands = null;
+    } else {
+      s.sel = s.cands.indexOf(cand);
+    }
+    await render();
+  }
+
+  // Tab / Shift+Tab: swap the active word for the next / previous candidate in place.
+  function cycle(dir) {
+    run(() => {
+      const s = session;
+      if (!s?.cands?.length) return;
+      const n = s.cands.length;
+      const next = s.sel < 0 ? (dir > 0 ? 0 : n - 1) : (s.sel + dir + n) % n;
+      return apply(s.cands[next], false);
+    });
   }
 
   function close() {
@@ -222,21 +255,19 @@
     const words = session.result.segments.filter((x) => x.type === 'word');
     const i = words.findIndex((x) => x.start === session.active);
     const next = words[Math.max(0, Math.min(words.length - 1, i + dir))];
-    if (next) { session.active = next.start; session.page = 0; loadCands(); }
+    if (next) { session.active = next.start; return loadCands(); }
   }
 
   window.addEventListener('keydown', (e) => {
     if (!session) return;
     const k = e.key;
     let handled = true;
-    if (k === 'ArrowLeft') moveActive(-1);
-    else if (k === 'ArrowRight') moveActive(1);
-    else if (k === 'ArrowDown') { if ((session.page + 1) * PAGE < (session.cands?.length ?? 0)) { session.page++; render(); } }
-    else if (k === 'ArrowUp') { if (session.page > 0) { session.page--; render(); } }
-    else if (/^[1-9]$/.test(k) && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      const c = session.cands?.[session.page * PAGE + Number(k) - 1];
-      if (c) choose(c);
-    } else if (k === 'Enter' || k === 'Escape') close();
+    if (k === 'Tab') cycle(e.shiftKey ? -1 : 1);
+    else if (k === 'ArrowDown') cycle(1);
+    else if (k === 'ArrowUp') cycle(-1);
+    else if (k === 'ArrowLeft') run(() => moveActive(-1));
+    else if (k === 'ArrowRight') run(() => moveActive(1));
+    else if (k === 'Enter' || k === 'Escape') close();
     else { handled = false; if (!['Shift', 'Control', 'Alt', 'Meta'].includes(k)) close(); }
     if (handled) { e.preventDefault(); e.stopPropagation(); }
   }, true);
@@ -255,7 +286,7 @@
       try { await navigator.clipboard.writeText(result.text); } catch {}
       return toast(`${result.text}（已複製）`, getSelection().getRangeAt(0).getBoundingClientRect());
     }
-    session = { ...g, raw, result, pins: new Map(), page: 0, cands: null, len: null, text: null };
+    session = { ...g, raw, result, pins: new Map(), sel: -1, cands: null, len: null, text: null };
     if (g.kind === 'input') session.len = g.raw.length;
     replaceSpan(session, result.text);
     const first = result.segments.find((x) => x.type === 'word');
