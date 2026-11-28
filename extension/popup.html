@@ -44,6 +44,14 @@
   footer .row { display:flex; align-items:center; gap:6px; }
   .link { border:none; background:none; padding:0; color:var(--accent); cursor:pointer; font-size:12px; }
   .link.danger { color:var(--danger); }
+  #learned-list { list-style:none; margin:4px 0; padding:0; max-height:150px; overflow:auto;
+    border:1px solid var(--line); border-radius:6px; background:var(--bg); }
+  #learned-list li { display:flex; align-items:center; gap:8px; padding:4px 8px; border-top:1px solid var(--line); }
+  #learned-list li:first-child { border-top:none; }
+  #learned-list .w { font-size:15px; color:var(--fg); min-width:3em; }
+  #learned-list .r { flex:1; color:var(--muted); font-size:12px; }
+  #learned-list .x { border:none; background:none; color:var(--muted); cursor:pointer; font-size:14px; padding:0 4px; border-radius:4px; }
+  #learned-list .x:hover { color:var(--danger); background:var(--soft); }
 </style>
 </head>
 <body>
@@ -64,7 +72,11 @@
 </main>
 <footer>
   <div>在網頁上：選取亂碼後按 <kbd id="key2">Alt+Z</kbd>，或按右鍵選「轉成注音中文」。</div>
-  <div class="row"><span id="memory"></span><button class="link danger" id="forget" hidden>清除</button></div>
+  <div class="row"><span id="memory"></span><button class="link" id="view" hidden>查看</button></div>
+  <div id="learned" hidden>
+    <ul id="learned-list"></ul>
+    <div class="row"><span style="flex:1"></span><button class="link danger" id="forget">全部清除</button></div>
+  </div>
 </footer>
 <script src="popup.js" type="module"></script>
 </body>

@@ -41,14 +41,35 @@ async function update() {
 }
 
 async function showMemory() {
-  const { remembered } = await send({ type: 'zf-stats' });
-  $('memory').textContent = remembered
-    ? `已記住你改過的 ${remembered} 個詞，下次會優先使用。`
+  const items = await send({ type: 'zf-list' });
+  $('memory').textContent = items.length
+    ? `已記住你改過的 ${items.length} 個詞，下次會優先使用。`
     : '你改過的字會被記住，下次優先使用。';
-  $('forget').hidden = !remembered;
-  $('forget').textContent = '清除';
+  $('view').hidden = !items.length;
+  if (!items.length) $('learned').hidden = true;
+  $('view').textContent = $('learned').hidden ? '查看' : '收起';
+  $('forget').textContent = '全部清除';
   delete $('forget').dataset.confirm;
+  const ul = $('learned-list');
+  ul.textContent = '';
+  for (const { reading, word } of items) {
+    const li = document.createElement('li');
+    const w = document.createElement('span');
+    w.className = 'w';
+    w.textContent = word;
+    const r = document.createElement('span');
+    r.className = 'r';
+    r.textContent = reading.replaceAll('-', ' ');
+    const x = document.createElement('button');
+    x.className = 'x';
+    x.textContent = '✕';
+    x.title = `不要再優先使用「${word}」`;
+    x.onclick = async () => { await send({ type: 'zf-unlearn', reading, word }); showMemory(); update(); };
+    li.append(w, r, x);
+    ul.appendChild(li);
+  }
 }
+$('view').onclick = () => { $('learned').hidden = !$('learned').hidden; showMemory(); };
 
 $('in').addEventListener('input', (e) => { raw = e.target.value; pins = new Map(); active = null; update(); });
 $('copy').onclick = async () => {
@@ -60,7 +81,7 @@ $('forget').onclick = async () => {
   const btn = $('forget');
   if (!btn.dataset.confirm) {
     btn.dataset.confirm = '1';
-    btn.textContent = '確定要清除？再按一次';
+    btn.textContent = '確定全部清除？再按一次';
     return;
   }
   await send({ type: 'zf-forget' });

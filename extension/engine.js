@@ -209,6 +209,13 @@ export class Dictionary {
     if (!this.user.has(reading)) this.user.set(reading, new Map());
     this.user.get(reading).set(word, 0); // log10(1): beats any corpus score
   }
+  /** Forget one remembered choice. */
+  unlearn(reading, word) {
+    const m = this.user.get(reading);
+    if (!m) return;
+    m.delete(word);
+    if (!m.size) this.user.delete(reading);
+  }
 }
 
 const MAX_LEN = 6;
