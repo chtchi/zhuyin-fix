@@ -4,43 +4,68 @@
 <meta charset="utf-8">
 <title>注音救星</title>
 <style>
-  :root { --bg:#fffdf8; --fg:#1f1d1a; --muted:#7a746b; --line:#e6dfd3; --accent:#c2410c; --accent-bg:#fff1e6; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#22201d; --fg:#f2eee8; --muted:#a39d93; --line:#3a3631; --accent:#fb923c; --accent-bg:#3b2a1d; } }
-  body { margin:0; width:380px; background:var(--bg); color:var(--fg); font:14px/1.5 system-ui,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif; }
-  main { padding:14px; }
-  h1 { font-size:16px; margin:0 0 2px; }
-  p.sub { margin:0 0 10px; color:var(--muted); font-size:12px; }
-  textarea { width:100%; box-sizing:border-box; height:64px; resize:vertical; font:14px ui-monospace,monospace; padding:6px 8px;
-    border:1px solid var(--line); border-radius:8px; background:transparent; color:inherit; }
-  textarea:focus { outline:2px solid var(--accent); outline-offset:-1px; }
-  .out { min-height:32px; margin:10px 0 6px; display:flex; flex-wrap:wrap; gap:2px; font-size:20px; }
-  .chip { padding:0 3px; border-radius:6px; cursor:pointer; border-bottom:2px solid transparent; }
-  .chip.lit { cursor:default; color:var(--muted); }
-  .chip.active { background:var(--accent-bg); border-bottom-color:var(--accent); }
-  .cands { display:flex; flex-wrap:wrap; gap:4px; max-height:120px; overflow:auto; }
-  .cand { padding:1px 8px; border:1px solid var(--line); border-radius:6px; cursor:pointer; font-size:15px; }
-  .cand:hover { background:var(--accent-bg); }
-  .row { display:flex; gap:8px; margin-top:10px; align-items:center; }
-  button { font:inherit; font-size:13px; padding:4px 12px; border-radius:6px; border:1px solid var(--line); background:transparent; color:inherit; cursor:pointer; }
+  :root { --bg:#ffffff; --fg:#1f2328; --muted:#6e7781; --line:#d8dee4; --soft:#f6f8fa;
+    --accent:#0969da; --accent-bg:#e7f1fd; --danger:#cf222e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1c2128; --fg:#e6edf3; --muted:#8b949e; --line:#3d444d; --soft:#24292f;
+    --accent:#4493f8; --accent-bg:#1c3456; --danger:#f85149; } }
+  * { box-sizing:border-box; }
+  body { margin:0; width:360px; background:var(--bg); color:var(--fg);
+    font:13px/1.5 system-ui,-apple-system,"Segoe UI","Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif; }
+  header { display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--line); }
+  header img { width:20px; height:20px; }
+  header h1 { font-size:14px; font-weight:600; margin:0; flex:1; }
+  kbd { font:11px ui-monospace,SFMono-Regular,Consolas,monospace; padding:1px 5px; border:1px solid var(--line);
+    border-bottom-width:2px; border-radius:4px; background:var(--soft); }
+  main { padding:12px 14px; }
+  label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+  textarea { width:100%; height:60px; resize:vertical; font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;
+    padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:inherit; }
+  textarea:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-bg); }
+  .result { margin-top:10px; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .out { min-height:40px; padding:8px 10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:1px; font-size:18px; }
+  .out:empty::before { content:"轉換結果會出現在這裡"; color:var(--muted); font-size:13px; }
+  .chip { padding:0 3px; border-radius:3px; cursor:pointer; box-shadow:inset 0 -2px 0 transparent; }
+  .chip:hover { background:var(--soft); }
+  .chip.lit { cursor:default; color:var(--muted); font-size:14px; white-space:pre; }
+  .chip.lit:hover { background:none; }
+  .chip.active { background:var(--accent-bg); box-shadow:inset 0 -2px 0 var(--accent); }
+  .cands { display:flex; flex-wrap:wrap; gap:2px; padding:5px 6px; max-height:110px; overflow:auto;
+    background:var(--soft); border-top:1px solid var(--line); }
+  .cands[hidden] { display:none; }
+  .cand { padding:1px 8px; border-radius:4px; cursor:pointer; font-size:15px; }
+  .cand:hover { background:var(--accent); color:#fff; }
+  .tip { font-size:12px; color:var(--muted); margin:6px 0 0; }
+  .actions { display:flex; justify-content:flex-end; margin-top:10px; }
+  button { font:inherit; padding:4px 14px; border-radius:6px; cursor:pointer; border:1px solid var(--line); background:var(--soft); color:inherit; }
   button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
-  .muted { color:var(--muted); font-size:12px; }
-  kbd { font:12px ui-monospace,monospace; border:1px solid var(--line); border-radius:4px; padding:0 4px; }
+  button:disabled { opacity:.5; cursor:default; }
+  footer { padding:10px 14px; border-top:1px solid var(--line); background:var(--soft); font-size:12px; color:var(--muted);
+    display:flex; flex-direction:column; gap:4px; }
+  footer .row { display:flex; align-items:center; gap:6px; }
+  .link { border:none; background:none; padding:0; color:var(--accent); cursor:pointer; font-size:12px; }
+  .link.danger { color:var(--danger); }
 </style>
 </head>
 <body>
-<main>
+<header>
+  <img src="icon128.png" alt="">
   <h1>注音救星</h1>
-  <p class="sub">在任何輸入框選取亂碼（或把游標停在亂碼後面），按 <kbd>Alt</kbd>+<kbd>Z</kbd>。</p>
-  <textarea id="in" placeholder="例如：5k4g4j;4ru4fu, gj bj4z83" autofocus></textarea>
-  <div class="out" id="out"></div>
-  <div class="cands" id="cands"></div>
-  <div class="row">
-    <button class="primary" id="copy">複製</button>
-    <span class="muted" id="status"></span>
-    <span style="flex:1"></span>
-    <button id="forget" title="清除記住的選字">清除學習</button>
+  <kbd id="key">Alt+Z</kbd><button class="link" id="shortcuts">更改</button>
+</header>
+<main>
+  <label for="in">貼上忘記切輸入法打出來的字</label>
+  <textarea id="in" spellcheck="false" placeholder="su3ul4eo3ji3 access 8 " autofocus></textarea>
+  <div class="result">
+    <div class="out" id="out"></div>
+    <div class="cands" id="cands" hidden></div>
   </div>
+  <p class="tip" id="tip">英文單字會保留原樣。點一下轉錯的字可以換。</p>
+  <div class="actions"><button class="primary" id="copy" disabled>複製</button></div>
 </main>
+<footer>
+  <div>在網頁上：選取亂碼後按 <kbd id="key2">Alt+Z</kbd>，或按右鍵選「轉成注音中文」。</div>
+  <div class="row"><span id="memory"></span><button class="link danger" id="forget" hidden>清除</button></div>
+</footer>
 <script src="popup.js" type="module"></script>
 </body>
 </html>

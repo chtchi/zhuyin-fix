@@ -14,6 +14,9 @@
 
 - **選取亂碼 → Alt+Z**（或右鍵 →「轉成注音中文」）
 - **沒選取**：直接按 Alt+Z，會自動抓游標前面的亂碼（`hello su3cl3` 只會轉 `su3cl3`）
+- **英文單字保留原樣**：`su3ul4eo3ji3 access 8 ` → 「你要給我 access 啊」
+  - 拆不成合法注音的字（`access`、`hello`）、有大寫、網址、email 都保留
+  - `up`、`no`、`i` 這種剛好也是合法注音的短字，看旁邊：旁邊是英文就當英文
 - 轉完會跳出選字面板：`←→` 選詞、`1–9` 選字、`↑↓` 翻頁、`Enter` 確定、`Esc` 關閉
 - `Ctrl+Z` 可以復原成原本的英文
 - 你選過的字會被記住，下次優先
@@ -34,6 +37,7 @@ tools/
   mcbopomofo-data-src/     小麥注音原始詞庫與詞頻（MIT）
 test/
   run.mjs + sentences.txt  準確度測試：node test/run.mjs
+  mixed.mjs                中英混合測試：node test/mixed.mjs
   e2e.mjs                  Playwright 端對端測試（需要另外裝 playwright）
 ```
 

@@ -93,25 +93,31 @@
   host.style.cssText = 'all:initial;position:fixed;z-index:2147483647;top:0;left:0;';
   const root = host.attachShadow({ mode: 'closed' });
   root.innerHTML = `<style>
-    :host { --bg:#fffdf8; --fg:#1f1d1a; --muted:#7a746b; --line:#e6dfd3; --accent:#c2410c; --accent-bg:#fff1e6; }
-    @media (prefers-color-scheme: dark) { :host { --bg:#22201d; --fg:#f2eee8; --muted:#a39d93; --line:#3a3631; --accent:#fb923c; --accent-bg:#3b2a1d; } }
-    .panel { position:fixed; font:15px/1.4 system-ui,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif; color:var(--fg);
-      background:var(--bg); border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,.18);
-      padding:8px; min-width:220px; max-width:min(560px, calc(100vw - 16px)); }
-    .chips { display:flex; flex-wrap:wrap; gap:2px; margin-bottom:6px; }
-    .chip { padding:2px 4px; border-radius:6px; cursor:pointer; font-size:18px; border-bottom:2px solid transparent; }
-    .chip.lit { cursor:default; color:var(--muted); }
-    .chip.active { background:var(--accent-bg); border-bottom-color:var(--accent); }
-    .chip.pinned:not(.active) { border-bottom-color:var(--line); }
-    .cands { display:flex; flex-wrap:wrap; gap:4px; border-top:1px solid var(--line); padding-top:6px; }
-    .cand { padding:2px 8px; border-radius:6px; cursor:pointer; font-size:16px; }
-    .cand:hover { background:var(--accent-bg); }
-    .cand b { color:var(--muted); font-weight:500; font-size:12px; margin-right:3px; }
-    .hint { color:var(--muted); font-size:11.5px; margin-top:6px; }
-    .toast { position:fixed; font:13px system-ui,sans-serif; color:var(--fg); background:var(--bg); border:1px solid var(--line);
-      border-radius:8px; padding:6px 10px; box-shadow:0 6px 20px rgba(0,0,0,.15); }
+    :host { --bg:#ffffff; --fg:#1f2328; --muted:#6e7781; --line:#d8dee4; --soft:#f3f5f7;
+      --accent:#0969da; --accent-bg:#e7f1fd; --shadow:0 4px 16px rgba(31,35,40,.14), 0 1px 3px rgba(31,35,40,.08); }
+    @media (prefers-color-scheme: dark) { :host { --bg:#24292f; --fg:#e6edf3; --muted:#8b949e; --line:#3d444d; --soft:#2d333b;
+      --accent:#4493f8; --accent-bg:#1c3456; --shadow:0 6px 20px rgba(0,0,0,.45); } }
+    .panel { position:fixed; font:15px/1.4 system-ui,-apple-system,"Segoe UI","Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;
+      color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:6px; box-shadow:var(--shadow);
+      min-width:220px; max-width:min(560px, calc(100vw - 16px)); overflow:hidden; }
+    .chips { display:flex; flex-wrap:wrap; align-items:baseline; gap:1px; padding:8px 10px 6px; }
+    .chip { padding:1px 3px; border-radius:3px; cursor:pointer; font-size:18px; box-shadow:inset 0 -2px 0 transparent; }
+    .chip:hover { background:var(--soft); }
+    .chip.lit { cursor:default; color:var(--muted); font-size:15px; white-space:pre; }
+    .chip.lit:hover { background:none; }
+    .chip.active { background:var(--accent-bg); box-shadow:inset 0 -2px 0 var(--accent); }
+    .chip.pinned:not(.active) { box-shadow:inset 0 -1px 0 var(--muted); }
+    .cands { display:flex; flex-wrap:wrap; gap:2px; padding:5px 6px; background:var(--soft); border-top:1px solid var(--line); }
+    .cand { padding:2px 8px 2px 6px; border-radius:4px; cursor:pointer; font-size:16px; }
+    .cand:hover { background:var(--accent); color:#fff; }
+    .cand:hover b { color:inherit; opacity:.8; }
+    .cand b { color:var(--muted); font:500 11px ui-monospace,SFMono-Regular,Consolas,monospace; margin-right:4px; vertical-align:1px; }
+    .hint { color:var(--muted); font-size:11px; padding:4px 10px 6px; border-top:1px solid var(--line); }
+    kbd { font:10.5px ui-monospace,SFMono-Regular,Consolas,monospace; padding:0 3px; border:1px solid var(--line); border-radius:3px; }
+    .toast { position:fixed; font:13px system-ui,-apple-system,"Segoe UI","Microsoft JhengHei",sans-serif; color:var(--fg); background:var(--bg);
+      border:1px solid var(--line); border-radius:6px; padding:6px 10px; box-shadow:var(--shadow); }
   </style><div class="panel" hidden><div class="chips"></div><div class="cands"></div>
-  <div class="hint">←→ 選詞 · 1–9 選字 · ↑↓ 翻頁 · Enter 確定 · Esc 關閉 · Ctrl+Z 復原</div></div>
+  <div class="hint"><kbd>←</kbd><kbd>→</kbd> 換詞　<kbd>1</kbd>–<kbd>9</kbd> 選字　<kbd>↑</kbd><kbd>↓</kbd> 翻頁　<kbd>Enter</kbd> 完成　<kbd>Ctrl</kbd>+<kbd>Z</kbd> 還原</div></div>
   <div class="toast" hidden></div>`;
   const panel = root.querySelector('.panel');
   const chipsEl = root.querySelector('.chips');
@@ -239,7 +245,7 @@
   async function trigger() {
     close();
     const g = await grab();
-    if (!g) return toast('沒有找到可以轉換的文字：先選取亂碼，或把游標放在亂碼後面');
+    if (!g) return toast('沒有找到注音亂碼（英文會保留原樣）。可以先選取要轉換的文字再試一次。');
     const raw = normalize(g.raw);
     const result = await send({ type: 'zf-decode', text: raw, pins: [] });
     if (!result || result.error) return toast('轉換失敗：' + (result?.error ?? '背景程式沒有回應'));

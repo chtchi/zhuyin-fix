@@ -67,5 +67,12 @@ check('contenteditable', (await val('#ce')).replace(/ /g, ' '), 'OK 我記得�
 // 7. typing a normal letter closes panel and is typed
 await page.keyboard.type('!');
 check('keeps typing after', (await val('#ce')).replace(/ /g, ' '), 'OK 我記得休息!');
+// 8. English words kept
+await page.fill('#ta', ''); await page.click('#ta'); await page.keyboard.type('su3ul4eo3ji3 access 8 ');
+await trig(); await page.waitForTimeout(800); await page.keyboard.press('Escape');
+check('english kept (caret mode)', await val('#ta'), '你要給我 access 啊');
+await page.fill('#ta', ''); await page.click('#ta'); await page.keyboard.type('nice work');
+await trig(); await page.waitForTimeout(800);
+check('pure english untouched', await val('#ta'), 'nice work');
 console.log(`\n${pass} passed, ${fail} failed`);
 await ctx.close();

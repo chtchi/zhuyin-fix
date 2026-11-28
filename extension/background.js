@@ -1,4 +1,4 @@
-import { Dictionary, parse, decode, candidates, gibberishStart } from './engine.js';
+import { Dictionary, parseMixed, decode, candidates, gibberishStart } from './engine.js';
 
 let dictPromise = null;
 function getDict() {
@@ -54,7 +54,7 @@ async function handle(msg) {
   const dict = await getDict();
   switch (msg.type) {
     case 'zf-decode': {
-      const { segments, text, syllables } = decode(parse(msg.text), dict, new Map(msg.pins ?? []));
+      const { segments, text, syllables } = decode(parseMixed(msg.text, dict), dict, new Map(msg.pins ?? []));
       return { segments, text, syllables };
     }
     case 'zf-start':
@@ -70,6 +70,10 @@ async function handle(msg) {
       }
       await chrome.storage.local.set({ userPhrases });
       return true;
+    }
+    case 'zf-stats': {
+      const { userPhrases = {} } = await chrome.storage.local.get('userPhrases');
+      return { remembered: Object.values(userPhrases).reduce((n, ws) => n + ws.length, 0) };
     }
     case 'zf-forget': {
       await chrome.storage.local.remove('userPhrases');

@@ -79,28 +79,101 @@ export function isCleanZhuyin(raw, dict) {
     it.type === 'syl' ? !it.lenient && dict.has(it.bpmf) : /^[\s，。？！：；、「」『』（）～—]*$/.test(it.text));
 }
 
+// Real English words that also happen to be valid Bopomofo keystrokes (measured against a
+// 47k-word English frequency list: every clash is 1–2 letters). Decided by their neighbours.
+const AMBIGUOUS_EN = new Set(['i', 'a', 'no', 'up', 'al', 'el', 'co', 'ai', 'rm', 'jp', 'fm', 'hp',
+  'dj', 'au', 'xo', 'jo', 'qi', 'mp', 'ap', 'qu', 'cl', 'gl', 'sl']);
+const FULLWIDTH_PUNCT = /^[，。？！：；「」『』（）～—]+$/;
+
 /**
- * For text typed before the caret (e.g. "hello 5k4g4"), find where the gibberish starts:
- * the earliest word boundary whose suffix is clean Bopomofo. Returns an index into `run`.
+ * Classify one whitespace-free token: 'zh' (Bopomofo gibberish), 'en' (keep as typed),
+ * or 'amb' (a short English word that is also valid Bopomofo).
  */
-export function gibberishStart(run, dict) {
-  const starts = [0];
-  for (let i = 1; i < run.length; i++) if (/\s/.test(run[i - 1]) && !/\s/.test(run[i])) starts.push(i);
-  for (const s of starts) if (isCleanZhuyin(run.slice(s), dict)) return s;
-  return 0;
+export function classifyToken(tok, dict) {
+  if (/[A-Z]/.test(tok) || /:\/\/|@|^www\./i.test(tok)) return 'en';
+  let keys = 0, valid = 0, toned = false, clean = true;
+  for (const it of parse(tok)) {
+    if (it.type === 'syl') {
+      keys += it.keys.length;
+      const ok = dict.has(it.bpmf);
+      if (ok) valid += it.keys.length;
+      if (!ok || it.lenient) clean = false;
+      if (ok && /[3467]$/.test(it.keys)) toned = true;
+    } else {
+      keys += it.text.length;
+      if (FULLWIDTH_PUNCT.test(it.text)) valid += it.text.length;
+      else clean = false;
+    }
+  }
+  if (clean && keys) return AMBIGUOUS_EN.has(tok) ? 'amb' : 'zh';
+  // Mostly-valid Bopomofo with a typo or two still gets converted.
+  if (toned && valid / keys >= 0.75) return 'zh';
+  return 'en';
 }
 
-/** Score of a text as "zhuyin gibberish": share of characters that parsed into known syllables. */
-export function gibberishRatio(raw, dict) {
-  const items = parse(raw);
-  let good = 0, all = 0;
-  for (const it of items) {
-    if (it.type === 'syl') {
-      all += it.keys.length;
-      if (dict.has(it.bpmf)) good += it.keys.length;
-    } else all += it.text.replace(/\s/g, '').length;
+/**
+ * Split text into whitespace and word tokens, each word classified as 'zh' or 'en'.
+ * @returns [{text, start, cls: 'zh'|'en'|'ws'}]
+ */
+export function tokenize(raw, dict) {
+  const toks = [];
+  let pos = 0;
+  for (const part of raw.split(/(\s+)/)) {
+    if (part) toks.push({ text: part, start: pos, cls: /^\s/.test(part) ? 'ws' : classifyToken(part, dict) });
+    pos += part.length;
   }
-  return all ? good / all : 0;
+  // Resolve ambiguous short words: English if a neighbouring word is English, otherwise Bopomofo.
+  const words = toks.filter((t) => t.cls !== 'ws');
+  words.forEach((t, i) => {
+    if (t.cls !== 'amb') return;
+    const near = (dir) => {
+      for (let j = i + dir; j >= 0 && j < words.length; j += dir) if (words[j].cls !== 'amb') return words[j].cls;
+      return null;
+    };
+    t.cls = near(-1) === 'en' || near(1) === 'en' ? 'en' : 'zh';
+  });
+  return toks;
+}
+
+/**
+ * Like parse(), but English words are kept verbatim:
+ * "su3ul4eo3ji3 access 8 " -> 你要給我 access 阿
+ */
+export function parseMixed(raw, dict) {
+  // Caps Lock on: everything upper-case -> treat as lower-case keystrokes.
+  const text = /[A-Z]/.test(raw) && !/[a-z]/.test(raw) ? raw.toLowerCase() : raw;
+  const items = [];
+  const pushLit = (t) => {
+    const last = items[items.length - 1];
+    if (last && last.type === 'lit') last.text += t;
+    else items.push({ type: 'lit', text: t });
+  };
+  let group = '';
+  const flushGroup = () => {
+    if (!group) return;
+    for (const it of parse(group)) if (it.type === 'lit') pushLit(it.text); else items.push(it);
+    group = '';
+  };
+  for (const t of tokenize(text, dict)) {
+    if (t.cls === 'zh') group += t.text;
+    // Whitespace after Bopomofo stays with it: the first space may be the 1st-tone key.
+    else if (t.cls === 'ws' && group) group += t.text;
+    else {
+      flushGroup();
+      pushLit(t.text);
+    }
+  }
+  flushGroup();
+  return items;
+}
+
+/**
+ * For text typed before the caret (e.g. "hello 5k4g4"), find where the gibberish starts:
+ * the first Bopomofo word. Returns an index into `run` (run.length if there is none).
+ */
+export function gibberishStart(run, dict) {
+  const first = tokenize(run, dict).find((t) => t.cls === 'zh');
+  return first ? first.start : run.length;
 }
 
 export class Dictionary {
@@ -236,5 +309,5 @@ export function candidates(syllables, pos, dict, limit = 60) {
 
 /** One-shot convenience. */
 export function convert(raw, dict) {
-  return decode(parse(raw), dict).text;
+  return decode(parseMixed(raw, dict), dict).text;
 }
