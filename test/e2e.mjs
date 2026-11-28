@@ -51,10 +51,10 @@ check('Tab cycles in place', await val('#ta'), '這個問題我們下次開會�
 await page.screenshot({ path: OUT + '/picked.png' });
 await page.keyboard.press('Enter'); await page.waitForTimeout(800);
 check('after pick 再', await val('#ta'), '這個問題我們下次開會再討論');
-// 4. learned
+// 4. not learned: each conversion starts fresh
 await page.fill('#ta', ''); await page.click('#ta'); await page.keyboard.type(raw);
 await trig(); await page.waitForTimeout(800); await page.keyboard.press('Escape');
-check('learned choice remembered', await val('#ta'), '這個問題我們下次開會再討論');
+check('choices are not remembered', await val('#ta'), '這個問題我們下次開會在討論');
 
 // 5. input with selection in the middle
 await page.click('#inp'); await page.keyboard.type('abc su3cl3 xyz');

@@ -245,8 +245,6 @@
 
   function close() {
     if (!session) return;
-    const pairs = [...session.pins.values()].map((p) => [p.reading, p.word]);
-    if (pairs.length) send({ type: 'zf-learn', pairs });
     session = null;
     panel.hidden = true;
   }

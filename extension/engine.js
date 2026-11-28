@@ -181,7 +181,6 @@ export class Dictionary {
   constructor(json) {
     this.raw = json;
     this.cache = new Map();
-    this.user = new Map(); // reading -> Map(word -> bonus)
   }
   has(reading) {
     return reading in this.raw;
@@ -198,23 +197,7 @@ export class Dictionary {
         : [];
       this.cache.set(reading, list);
     }
-    const u = this.user.get(reading);
-    if (!u) return list;
-    const merged = new Map(list.map((x) => [x.word, x.score]));
-    for (const [w, b] of u) merged.set(w, Math.max(merged.get(w) ?? -Infinity, b));
-    return [...merged].map(([word, score]) => ({ word, score })).sort((a, b) => b.score - a.score);
-  }
-  /** Remember a user choice so it wins next time. */
-  learn(reading, word) {
-    if (!this.user.has(reading)) this.user.set(reading, new Map());
-    this.user.get(reading).set(word, 0); // log10(1): beats any corpus score
-  }
-  /** Forget one remembered choice. */
-  unlearn(reading, word) {
-    const m = this.user.get(reading);
-    if (!m) return;
-    m.delete(word);
-    if (!m.size) this.user.delete(reading);
+    return list;
   }
 }
 

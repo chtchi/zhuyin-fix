@@ -4,10 +4,7 @@ let dictPromise = null;
 function getDict() {
   dictPromise ??= (async () => {
     const json = await (await fetch(chrome.runtime.getURL('dict.json'))).json();
-    const dict = new Dictionary(json);
-    const { userPhrases = {} } = await chrome.storage.local.get('userPhrases');
-    for (const [reading, words] of Object.entries(userPhrases)) for (const w of words) dict.learn(reading, w);
-    return dict;
+    return new Dictionary(json);
   })();
   return dictPromise;
 }
@@ -61,44 +58,6 @@ async function handle(msg) {
       return gibberishStart(msg.text, dict);
     case 'zf-candidates':
       return candidates(msg.syllables, msg.pos, dict);
-    case 'zf-learn': {
-      const { userPhrases = {}, learnOrder = [] } = await chrome.storage.local.get(['userPhrases', 'learnOrder']);
-      for (const [reading, word] of msg.pairs) {
-        dict.learn(reading, word);
-        const list = (userPhrases[reading] ??= []);
-        if (!list.includes(word)) list.push(word);
-        const key = `${reading}\t${word}`;
-        learnOrder.splice(0, learnOrder.length, key, ...learnOrder.filter((k) => k !== key)); // newest first
-      }
-      await chrome.storage.local.set({ userPhrases, learnOrder });
-      return true;
-    }
-    case 'zf-stats': {
-      const { userPhrases = {} } = await chrome.storage.local.get('userPhrases');
-      return { remembered: Object.values(userPhrases).reduce((n, ws) => n + ws.length, 0) };
-    }
-    case 'zf-list': {
-      const { userPhrases = {}, learnOrder = [] } = await chrome.storage.local.get(['userPhrases', 'learnOrder']);
-      const rank = (r, w) => { const i = learnOrder.indexOf(`${r}\t${w}`); return i < 0 ? Infinity : i; };
-      return Object.entries(userPhrases)
-        .flatMap(([reading, words]) => words.map((word) => ({ reading, word })))
-        .sort((a, b) => rank(a.reading, a.word) - rank(b.reading, b.word)); // newest first
-    }
-    case 'zf-unlearn': {
-      const { userPhrases = {} } = await chrome.storage.local.get('userPhrases');
-      const list = (userPhrases[msg.reading] ?? []).filter((w) => w !== msg.word);
-      if (list.length) userPhrases[msg.reading] = list;
-      else delete userPhrases[msg.reading];
-      const { learnOrder = [] } = await chrome.storage.local.get('learnOrder');
-      await chrome.storage.local.set({ userPhrases, learnOrder: learnOrder.filter((k) => k !== `${msg.reading}\t${msg.word}`) });
-      dict.unlearn(msg.reading, msg.word);
-      return true;
-    }
-    case 'zf-forget': {
-      await chrome.storage.local.remove(['userPhrases', 'learnOrder']);
-      dictPromise = null;
-      return true;
-    }
   }
 }
 
