@@ -17,7 +17,12 @@
 - `Ctrl+Z` 可以復原成原本的英文
 - 改快捷鍵：`chrome://extensions/shortcuts`
 
-<!-- ## 架構
+<!-- ## 網頁版
+
+`web/` 是貼上亂碼轉換的單頁網頁版，和擴充功能共用同一個引擎與詞庫。
+改了引擎或詞庫之後執行 `node tools/build-web.mjs` 重建（會把 `extension/engine.js` 內嵌進 `web/index.html`，並複製 `dict.json`、`bigram.json`）。
+
+## 架構
 
 ```
 extension/

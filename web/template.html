@@ -1,0 +1,287 @@
+<title>注音救星網頁版</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: a two-pane converter (keystrokes → Chinese) above a Dachen keyboard reference. */
+  :root {
+    --bg: #f6f8fb; --surface: #ffffff; --sunken: #eef2f7; --line: #d9e0e8;
+    --fg: #1d2430; --muted: #5f6b7a; --accent: #0b63ce; --accent-soft: #e5effc; --on-accent: #ffffff;
+    --tone: #8a4fd3; --tone-soft: #f1e9fb;
+    --font-ui: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+    --font-keys: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+    --shadow: 0 1px 2px rgba(29, 36, 48, .06), 0 8px 24px rgba(29, 36, 48, .06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12161c; --surface: #1a2029; --sunken: #222a35; --line: #2f3946;
+      --fg: #e7ecf2; --muted: #98a4b3; --accent: #5a9cf0; --accent-soft: #1d3150; --on-accent: #0c1420;
+      --tone: #b48af0; --tone-soft: #2c2340; --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12161c; --surface: #1a2029; --sunken: #222a35; --line: #2f3946;
+    --fg: #e7ecf2; --muted: #98a4b3; --accent: #5a9cf0; --accent-soft: #1d3150; --on-accent: #0c1420;
+    --tone: #b48af0; --tone-soft: #2c2340; --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--font-ui); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding-block: 28px 48px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid; gap: 28px; }
+  .wrap > * { min-width: 0; }
+
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  header img { width: 44px; height: 44px; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); background: #fff; }
+  header h1 { font-size: 1.5rem; font-weight: 700; margin: 0; letter-spacing: .02em; }
+  header p { margin: 0; color: var(--muted); font-size: .95rem; }
+  .head-text { display: grid; gap: 2px; min-width: 0; }
+
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: stretch; }
+  @media (max-width: 760px) { .panes { grid-template-columns: 1fr; } }
+  .pane { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; min-width: 0; }
+  .pane-head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 12px 16px; border-bottom: 1px solid var(--line); min-height: 52px; }
+  .pane-head h2 { font-size: .8rem; font-weight: 500; color: var(--muted); margin: 0; letter-spacing: .08em; }
+  textarea#keys { flex: 1; min-height: 190px; border: 0; resize: vertical; background: transparent; color: var(--fg);
+    font: 1.05rem/1.7 var(--font-keys); padding: 14px 16px; outline: none; }
+  .pane:focus-within { border-color: var(--accent); }
+
+  .result { flex: 1; min-height: 190px; padding: 14px 16px; display: flex; flex-wrap: wrap; align-content: flex-start;
+    gap: 2px 1px; font-size: 1.45rem; line-height: 1.7; }
+  .result .empty { font-size: 1rem; color: var(--muted); }
+  .word { font: inherit; color: inherit; background: none; border: 0; padding: 0 3px; border-radius: 4px; cursor: pointer;
+    box-shadow: inset 0 -2px 0 transparent; }
+  .word:hover { background: var(--sunken); }
+  .word:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .word.active { background: var(--accent-soft); box-shadow: inset 0 -2px 0 var(--accent); }
+  .word.picked:not(.active) { box-shadow: inset 0 -1px 0 var(--muted); }
+  .lit { white-space: pre-wrap; color: var(--muted); font-size: 1.1rem; align-self: center; }
+
+  .cands { border-top: 1px solid var(--line); background: var(--sunken); padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 4px;
+    max-height: 132px; overflow: auto; border-radius: 0 0 12px 12px; }
+  .cands[hidden] { display: none; }
+  .cand { font: 1.1rem var(--font-ui); color: var(--fg); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+  .cand:hover, .cand:focus-visible { background: var(--accent); border-color: var(--accent); color: var(--on-accent); outline: none; }
+  .cand.current { border-color: var(--accent); color: var(--accent); }
+
+  .btn { font: 500 .9rem var(--font-ui); border-radius: 8px; padding: 6px 16px; cursor: pointer;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn:focus-visible, .chip:focus-visible, .link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .link { font: .85rem var(--font-ui); color: var(--muted); background: none; border: 0; cursor: pointer; padding: 4px 6px; }
+  .link:hover { color: var(--fg); }
+  .status { font-size: .8rem; color: var(--muted); }
+
+  .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .9rem; color: var(--muted); }
+  .chip { font: .9rem var(--font-ui); color: var(--fg); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 999px; padding: 4px 12px; cursor: pointer; display: inline-flex; gap: 8px; align-items: baseline; }
+  .chip code { font: .8rem var(--font-keys); color: var(--muted); }
+  .chip:hover { border-color: var(--accent); }
+  .hint { font-size: .85rem; color: var(--muted); margin: 0; }
+
+  section.kb h2 { font-size: 1.05rem; margin: 0 0 4px; }
+  section.kb p { margin: 0 0 14px; color: var(--muted); font-size: .9rem; max-width: 65ch; }
+  .kb-scroll { overflow-x: auto; padding-bottom: 4px; }
+  .kb-grid { display: grid; gap: 6px; width: max-content; }
+  .kb-row { display: flex; gap: 6px; }
+  .kb-row:nth-child(2) { margin-left: 22px; } .kb-row:nth-child(3) { margin-left: 34px; } .kb-row:nth-child(4) { margin-left: 52px; }
+  .key { width: 52px; height: 52px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line);
+    border-bottom-width: 3px; display: grid; grid-template-rows: auto 1fr; padding: 3px 6px; transition: background .15s, border-color .15s; }
+  .key .k { font: .72rem var(--font-keys); color: var(--muted); }
+  .key .z { font-size: 1.15rem; text-align: center; line-height: 1.2; }
+  .key.tone .z { color: var(--tone); }
+  .key.used { background: var(--accent-soft); border-color: var(--accent); }
+  .key.tone.used { background: var(--tone-soft); border-color: var(--tone); }
+  .key.space { width: 300px; } .key.space .z { font-size: .9rem; color: var(--tone); }
+
+  footer { color: var(--muted); font-size: .85rem; display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 18px; }
+  footer p { margin: 0; max-width: 75ch; }
+  @media (prefers-reduced-motion: reduce) { .key { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <img src="%ICON%" alt="">
+    <div class="head-text">
+      <h1>注音救星</h1>
+      <p>忘記切注音打出一堆英文？貼上來，馬上變回中文。</p>
+    </div>
+  </header>
+
+  <div class="examples" id="examples">範例：</div>
+
+  <div class="panes">
+    <div class="pane">
+      <div class="pane-head"><h2>打錯的英文</h2><button class="link" id="clear" type="button">清空</button></div>
+      <textarea id="keys" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="打錯的英文"
+        placeholder="例如：5k4u;4 OK a8"></textarea>
+    </div>
+    <div class="pane">
+      <div class="pane-head"><h2>中文</h2>
+        <div style="display:flex;align-items:center;gap:10px"><span class="status" id="status" aria-live="polite"></span>
+        <button class="btn" id="copy" type="button" disabled>複製</button></div>
+      </div>
+      <div class="result" id="result" aria-live="polite"><span class="empty">載入詞庫中…</span></div>
+      <div class="cands" id="cands" hidden></div>
+    </div>
+  </div>
+  <p class="hint">點一下轉錯的字，可以從下面的候選字換掉。英文單字會保留原樣。</p>
+
+  <section class="kb" aria-labelledby="kb-title">
+    <h2 id="kb-title">大千注音鍵盤對照</h2>
+    <p>注音鍵盤上每個按鍵對應一個符號，空白鍵是一聲，<span style="color:var(--tone)">3 4 6 7</span> 是聲調。你輸入的亂碼用到的按鍵會亮起來。</p>
+    <div class="kb-scroll"><div class="kb-grid" id="kb"></div></div>
+  </section>
+
+  <footer>
+    <p>所有轉換都在你的瀏覽器裡運算，不會上傳任何文字。</p>
+    <p>詞庫來自小麥注音（McBopomofo，MIT 授權）；上下文統計來自中文維基百科（CC BY-SA 4.0）與 Mozilla Common Voice（CC0）。</p>
+  </footer>
+</div>
+
+<script type="module">
+/*ENGINE*/
+
+const $ = (id) => document.getElementById(id);
+const keysEl = $('keys'), resultEl = $('result'), candsEl = $('cands'), copyBtn = $('copy'), statusEl = $('status');
+let dict = null, raw = '', pins = new Map(), result = null, active = null;
+
+const EXAMPLES = [
+  ['5k4u;4 OK a8 ', '這樣 OK 嗎'],
+  ['1; ji3 check u vu84', '幫我 check 一下'],
+  ['5k4ek7 bug ji3x96vu. ', '這個 bug 我來修'],
+  ['5k4g4j;4ru4fu, gj bj4z83', '這是忘記切輸入法'],
+];
+for (const [keys, zh] of EXAMPLES) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'chip';
+  b.innerHTML = '<code></code><span></span>';
+  b.querySelector('code').textContent = keys.trim();
+  b.querySelector('span').textContent = zh;
+  b.onclick = () => setInput(keys);
+  $('examples').appendChild(b);
+}
+
+// Dachen keyboard reference, built from the engine's own key maps
+const ROWS = ['1234567890-', 'qwertyuiop', 'asdfghjkl;', 'zxcvbnm,./'];
+const symbolOf = (k) => INITIALS[k] ?? MEDIALS[k] ?? FINALS[k] ?? ({ '3': 'ˇ', '4': 'ˋ', '6': 'ˊ', '7': '˙' })[k] ?? '';
+const keyEls = new Map();
+for (const row of ROWS) {
+  const r = document.createElement('div'); r.className = 'kb-row';
+  for (const k of row) {
+    const el = document.createElement('div');
+    el.className = 'key' + ('3467'.includes(k) ? ' tone' : '');
+    el.innerHTML = '<span class="k"></span><span class="z"></span>';
+    el.querySelector('.k').textContent = k.toUpperCase();
+    el.querySelector('.z').textContent = symbolOf(k);
+    r.appendChild(el); keyEls.set(k, el);
+  }
+  $('kb').appendChild(r);
+}
+{
+  const r = document.createElement('div'); r.className = 'kb-row'; r.style.marginLeft = '140px';
+  const el = document.createElement('div'); el.className = 'key space tone';
+  el.innerHTML = '<span class="k">SPACE</span><span class="z">一聲</span>';
+  r.appendChild(el); keyEls.set(' ', el); $('kb').appendChild(r);
+}
+
+function setInput(v) {
+  keysEl.value = v;
+  onInput();
+  keysEl.focus();
+}
+function onInput() {
+  raw = keysEl.value; pins = new Map(); active = null;
+  render();
+}
+keysEl.addEventListener('input', onInput);
+$('clear').onclick = () => setInput('');
+
+function highlightKeys() {
+  const used = new Set(raw.toLowerCase());
+  for (const [k, el] of keyEls) el.classList.toggle('used', used.has(k));
+}
+
+function render() {
+  highlightKeys();
+  copyBtn.disabled = !raw.trim() || !dict;
+  if (!dict) return;
+  resultEl.textContent = '';
+  if (!raw.trim()) {
+    resultEl.innerHTML = '<span class="empty">結果會出現在這裡</span>';
+    candsEl.hidden = true;
+    return;
+  }
+  result = decode(parseMixed(raw, dict), dict, pins);
+  for (const seg of result.segments) {
+    if (seg.type === 'lit') {
+      const s = document.createElement('span'); s.className = 'lit'; s.textContent = seg.text;
+      resultEl.appendChild(s);
+      continue;
+    }
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'word' + (seg.start === active ? ' active' : '') + (pins.has(seg.start) ? ' picked' : '');
+    b.textContent = seg.word;
+    b.title = seg.reading.replaceAll('-', ' ');
+    b.onclick = () => { active = active === seg.start ? null : seg.start; render(); };
+    resultEl.appendChild(b);
+  }
+  renderCands();
+}
+
+function renderCands() {
+  candsEl.textContent = '';
+  candsEl.hidden = active == null;
+  if (active == null) return;
+  const current = result.segments.find((s) => s.type === 'word' && s.start === active);
+  for (const c of candidates(result.syllables, active, dict)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cand' + (current && c.word === current.word && c.len === current.len ? ' current' : '');
+    b.textContent = c.word;
+    b.onclick = () => choose(c);
+    candsEl.appendChild(b);
+  }
+}
+
+function choose(c) {
+  const pos = active;
+  for (const [p, pin] of [...pins]) if (p < pos + c.len && pos < p + pin.len) pins.delete(p);
+  pins.set(pos, { len: c.len, word: c.word });
+  active = null;
+  render();
+}
+
+copyBtn.onclick = async () => {
+  const text = result?.text ?? '';
+  try {
+    await navigator.clipboard.writeText(text);
+    statusEl.textContent = '已複製';
+  } catch {
+    const r = document.createRange(); r.selectNodeContents(resultEl);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    statusEl.textContent = '請按 Ctrl+C 複製';
+  }
+  setTimeout(() => (statusEl.textContent = ''), 1800);
+};
+
+keysEl.value = EXAMPLES[0][0];
+raw = keysEl.value;
+highlightKeys();
+try {
+  const [d, b] = await Promise.all(['dict.json', 'bigram.json'].map((f) => fetch(f).then((r) => {
+    if (!r.ok) throw new Error(f + ' ' + r.status);
+    return r.json();
+  })));
+  dict = new Dictionary(d, b);
+  render();
+} catch (e) {
+  resultEl.innerHTML = '<span class="empty">詞庫載入失敗，請重新整理頁面再試一次。</span>';
+}
+</script>

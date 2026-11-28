@@ -1,0 +1,616 @@
+<title>注音救星網頁版</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: a two-pane converter (keystrokes → Chinese) above a Dachen keyboard reference. */
+  :root {
+    --bg: #f6f8fb; --surface: #ffffff; --sunken: #eef2f7; --line: #d9e0e8;
+    --fg: #1d2430; --muted: #5f6b7a; --accent: #0b63ce; --accent-soft: #e5effc; --on-accent: #ffffff;
+    --tone: #8a4fd3; --tone-soft: #f1e9fb;
+    --font-ui: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+    --font-keys: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+    --shadow: 0 1px 2px rgba(29, 36, 48, .06), 0 8px 24px rgba(29, 36, 48, .06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12161c; --surface: #1a2029; --sunken: #222a35; --line: #2f3946;
+      --fg: #e7ecf2; --muted: #98a4b3; --accent: #5a9cf0; --accent-soft: #1d3150; --on-accent: #0c1420;
+      --tone: #b48af0; --tone-soft: #2c2340; --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #12161c; --surface: #1a2029; --sunken: #222a35; --line: #2f3946;
+    --fg: #e7ecf2; --muted: #98a4b3; --accent: #5a9cf0; --accent-soft: #1d3150; --on-accent: #0c1420;
+    --tone: #b48af0; --tone-soft: #2c2340; --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--font-ui); }
+  .wrap { max-width: 1040px; margin: 0 auto; padding-block: 28px 48px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid; gap: 28px; }
+  .wrap > * { min-width: 0; }
+
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  header img { width: 44px; height: 44px; border-radius: 10px; box-shadow: 0 0 0 1px var(--line); background: #fff; }
+  header h1 { font-size: 1.5rem; font-weight: 700; margin: 0; letter-spacing: .02em; }
+  header p { margin: 0; color: var(--muted); font-size: .95rem; }
+  .head-text { display: grid; gap: 2px; min-width: 0; }
+
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: stretch; }
+  @media (max-width: 760px) { .panes { grid-template-columns: 1fr; } }
+  .pane { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; min-width: 0; }
+  .pane-head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 12px 16px; border-bottom: 1px solid var(--line); min-height: 52px; }
+  .pane-head h2 { font-size: .8rem; font-weight: 500; color: var(--muted); margin: 0; letter-spacing: .08em; }
+  textarea#keys { flex: 1; min-height: 190px; border: 0; resize: vertical; background: transparent; color: var(--fg);
+    font: 1.05rem/1.7 var(--font-keys); padding: 14px 16px; outline: none; }
+  .pane:focus-within { border-color: var(--accent); }
+
+  .result { flex: 1; min-height: 190px; padding: 14px 16px; display: flex; flex-wrap: wrap; align-content: flex-start;
+    gap: 2px 1px; font-size: 1.45rem; line-height: 1.7; }
+  .result .empty { font-size: 1rem; color: var(--muted); }
+  .word { font: inherit; color: inherit; background: none; border: 0; padding: 0 3px; border-radius: 4px; cursor: pointer;
+    box-shadow: inset 0 -2px 0 transparent; }
+  .word:hover { background: var(--sunken); }
+  .word:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .word.active { background: var(--accent-soft); box-shadow: inset 0 -2px 0 var(--accent); }
+  .word.picked:not(.active) { box-shadow: inset 0 -1px 0 var(--muted); }
+  .lit { white-space: pre-wrap; color: var(--muted); font-size: 1.1rem; align-self: center; }
+
+  .cands { border-top: 1px solid var(--line); background: var(--sunken); padding: 8px 10px; display: flex; flex-wrap: wrap; gap: 4px;
+    max-height: 132px; overflow: auto; border-radius: 0 0 12px 12px; }
+  .cands[hidden] { display: none; }
+  .cand { font: 1.1rem var(--font-ui); color: var(--fg); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+  .cand:hover, .cand:focus-visible { background: var(--accent); border-color: var(--accent); color: var(--on-accent); outline: none; }
+  .cand.current { border-color: var(--accent); color: var(--accent); }
+
+  .btn { font: 500 .9rem var(--font-ui); border-radius: 8px; padding: 6px 16px; cursor: pointer;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn:focus-visible, .chip:focus-visible, .link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .link { font: .85rem var(--font-ui); color: var(--muted); background: none; border: 0; cursor: pointer; padding: 4px 6px; }
+  .link:hover { color: var(--fg); }
+  .status { font-size: .8rem; color: var(--muted); }
+
+  .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: .9rem; color: var(--muted); }
+  .chip { font: .9rem var(--font-ui); color: var(--fg); background: var(--surface); border: 1px solid var(--line);
+    border-radius: 999px; padding: 4px 12px; cursor: pointer; display: inline-flex; gap: 8px; align-items: baseline; }
+  .chip code { font: .8rem var(--font-keys); color: var(--muted); }
+  .chip:hover { border-color: var(--accent); }
+  .hint { font-size: .85rem; color: var(--muted); margin: 0; }
+
+  section.kb h2 { font-size: 1.05rem; margin: 0 0 4px; }
+  section.kb p { margin: 0 0 14px; color: var(--muted); font-size: .9rem; max-width: 65ch; }
+  .kb-scroll { overflow-x: auto; padding-bottom: 4px; }
+  .kb-grid { display: grid; gap: 6px; width: max-content; }
+  .kb-row { display: flex; gap: 6px; }
+  .kb-row:nth-child(2) { margin-left: 22px; } .kb-row:nth-child(3) { margin-left: 34px; } .kb-row:nth-child(4) { margin-left: 52px; }
+  .key { width: 52px; height: 52px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line);
+    border-bottom-width: 3px; display: grid; grid-template-rows: auto 1fr; padding: 3px 6px; transition: background .15s, border-color .15s; }
+  .key .k { font: .72rem var(--font-keys); color: var(--muted); }
+  .key .z { font-size: 1.15rem; text-align: center; line-height: 1.2; }
+  .key.tone .z { color: var(--tone); }
+  .key.used { background: var(--accent-soft); border-color: var(--accent); }
+  .key.tone.used { background: var(--tone-soft); border-color: var(--tone); }
+  .key.space { width: 300px; } .key.space .z { font-size: .9rem; color: var(--tone); }
+
+  footer { color: var(--muted); font-size: .85rem; display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 18px; }
+  footer p { margin: 0; max-width: 75ch; }
+  @media (prefers-reduced-motion: reduce) { .key { transition: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <img src="data:image/png;base64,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" alt="">
+    <div class="head-text">
+      <h1>注音救星</h1>
+      <p>忘記切注音打出一堆英文？貼上來，馬上變回中文。</p>
+    </div>
+  </header>
+
+  <div class="examples" id="examples">範例：</div>
+
+  <div class="panes">
+    <div class="pane">
+      <div class="pane-head"><h2>打錯的英文</h2><button class="link" id="clear" type="button">清空</button></div>
+      <textarea id="keys" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="打錯的英文"
+        placeholder="例如：5k4u;4 OK a8"></textarea>
+    </div>
+    <div class="pane">
+      <div class="pane-head"><h2>中文</h2>
+        <div style="display:flex;align-items:center;gap:10px"><span class="status" id="status" aria-live="polite"></span>
+        <button class="btn" id="copy" type="button" disabled>複製</button></div>
+      </div>
+      <div class="result" id="result" aria-live="polite"><span class="empty">載入詞庫中…</span></div>
+      <div class="cands" id="cands" hidden></div>
+    </div>
+  </div>
+  <p class="hint">點一下轉錯的字，可以從下面的候選字換掉。英文單字會保留原樣。</p>
+
+  <section class="kb" aria-labelledby="kb-title">
+    <h2 id="kb-title">大千注音鍵盤對照</h2>
+    <p>注音鍵盤上每個按鍵對應一個符號，空白鍵是一聲，<span style="color:var(--tone)">3 4 6 7</span> 是聲調。你輸入的亂碼用到的按鍵會亮起來。</p>
+    <div class="kb-scroll"><div class="kb-grid" id="kb"></div></div>
+  </section>
+
+  <footer>
+    <p>所有轉換都在你的瀏覽器裡運算，不會上傳任何文字。</p>
+    <p>詞庫來自小麥注音（McBopomofo，MIT 授權）；上下文統計來自中文維基百科（CC BY-SA 4.0）與 Mozilla Common Voice（CC0）。</p>
+  </footer>
+</div>
+
+<script type="module">
+// Zhuyin-fix engine: turns text typed on a QWERTY layout while you *meant* to type
+// with the standard (大千) Bopomofo layout back into Traditional Chinese.
+//
+// Phrase selection follows the same approach as McBopomofo's Gramambular engine
+// (MIT License): build a lattice of dictionary phrases over the syllable sequence
+// and pick the path with the highest total unigram log-probability (Viterbi).
+
+const INITIALS = { '1': 'ㄅ', q: 'ㄆ', a: 'ㄇ', z: 'ㄈ', '2': 'ㄉ', w: 'ㄊ', s: 'ㄋ', x: 'ㄌ',
+  e: 'ㄍ', d: 'ㄎ', c: 'ㄏ', r: 'ㄐ', f: 'ㄑ', v: 'ㄒ', '5': 'ㄓ', t: 'ㄔ', g: 'ㄕ', b: 'ㄖ',
+  y: 'ㄗ', h: 'ㄘ', n: 'ㄙ' };
+const MEDIALS = { u: 'ㄧ', j: 'ㄨ', m: 'ㄩ' };
+const FINALS = { '8': 'ㄚ', i: 'ㄛ', k: 'ㄜ', ',': 'ㄝ', '9': 'ㄞ', o: 'ㄟ', l: 'ㄠ', '.': 'ㄡ',
+  '0': 'ㄢ', p: 'ㄣ', ';': 'ㄤ', '/': 'ㄥ', '-': 'ㄦ' };
+const TONES = { ' ': '', '6': 'ˊ', '3': 'ˇ', '4': 'ˋ', '7': '˙' };
+// Shift + key in the Bopomofo IME gives full-width punctuation.
+const PUNCT = { '<': '，', '>': '。', '?': '？', '!': '！', ':': '：', '"': '；', '(': '（', ')': '）',
+  '{': '『', '}': '』', '[': '「', ']': '」', '~': '～', '_': '——' };
+
+const UNKNOWN_SCORE = -12;
+
+function keyInfo(ch) {
+  if (INITIALS[ch]) return [0, INITIALS[ch]];
+  if (MEDIALS[ch]) return [1, MEDIALS[ch]];
+  if (FINALS[ch]) return [2, FINALS[ch]];
+  return null;
+}
+
+/**
+ * Parse raw keystrokes into items: {type:'syl', bpmf, keys} | {type:'lit', text}.
+ */
+function parse(raw) {
+  const text = raw.toLowerCase();
+  const items = [];
+  let cur = ['', '', ''];
+  let keys = '';
+  let maxCat = -1;
+  const flush = (tone, lenient = false) => {
+    if (maxCat < 0) return false;
+    items.push({ type: 'syl', bpmf: cur.join('') + tone, keys, lenient });
+    cur = ['', '', ''];
+    keys = '';
+    maxCat = -1;
+    return true;
+  };
+  const lit = (t) => {
+    const last = items[items.length - 1];
+    if (last && last.type === 'lit') last.text += t;
+    else items.push({ type: 'lit', text: t });
+  };
+  for (const ch of text) {
+    if (ch in TONES && maxCat >= 0) {
+      keys += ch;
+      flush(TONES[ch]);
+      continue;
+    }
+    const info = keyInfo(ch);
+    if (info) {
+      const [cat, sym] = info;
+      // A component that can't follow the current ones starts a new syllable
+      // (the previous one is treated as 1st tone – lenient for sloppy input).
+      if (cat <= maxCat) flush('', true);
+      cur[cat] = sym;
+      keys += ch;
+      maxCat = cat;
+      continue;
+    }
+    flush('', true);
+    lit(PUNCT[ch] ?? ch);
+  }
+  flush('');
+  return items;
+}
+
+/** True if the whole text looks like cleanly typed Bopomofo keystrokes. */
+function isCleanZhuyin(raw, dict) {
+  const items = parse(raw);
+  if (!items.some((it) => it.type === 'syl')) return false;
+  return items.every((it) =>
+    it.type === 'syl' ? !it.lenient && dict.has(it.bpmf) : /^[\s，。？！：；、「」『』（）～—]*$/.test(it.text));
+}
+
+// Real English words that also happen to be valid Bopomofo keystrokes (measured against a
+// 47k-word English frequency list: every clash is 1–2 letters). Decided by their neighbours.
+const AMBIGUOUS_EN = new Set(['i', 'a', 'no', 'up', 'al', 'el', 'co', 'ai', 'rm', 'jp', 'fm', 'hp',
+  'dj', 'au', 'xo', 'jo', 'qi', 'mp', 'ap', 'qu', 'cl', 'gl', 'sl']);
+const FULLWIDTH_PUNCT = /^[，。？！：；「」『』（）～—]+$/;
+
+/**
+ * Classify one whitespace-free token: 'zh' (Bopomofo gibberish), 'en' (keep as typed),
+ * or 'amb' (a short English word that is also valid Bopomofo).
+ */
+function classifyToken(tok, dict) {
+  if (/[A-Z]/.test(tok) || /:\/\/|@|^www\./i.test(tok)) return 'en';
+  let keys = 0, valid = 0, toned = false, clean = true;
+  for (const it of parse(tok)) {
+    if (it.type === 'syl') {
+      keys += it.keys.length;
+      const ok = dict.has(it.bpmf);
+      if (ok) valid += it.keys.length;
+      if (!ok || it.lenient) clean = false;
+      if (ok && /[3467]$/.test(it.keys)) toned = true;
+    } else {
+      keys += it.text.length;
+      if (FULLWIDTH_PUNCT.test(it.text)) valid += it.text.length;
+      else clean = false;
+    }
+  }
+  if (clean && keys) return AMBIGUOUS_EN.has(tok) ? 'amb' : 'zh';
+  // Mostly-valid Bopomofo with a typo or two still gets converted.
+  if (toned && valid / keys >= 0.75) return 'zh';
+  return 'en';
+}
+
+/**
+ * Split text into whitespace and word tokens, each word classified as 'zh' or 'en'.
+ * @returns [{text, start, cls: 'zh'|'en'|'ws'}]
+ */
+function tokenize(raw, dict) {
+  const toks = [];
+  let pos = 0;
+  for (const part of raw.split(/(\s+)/)) {
+    if (part) toks.push({ text: part, start: pos, cls: /^\s/.test(part) ? 'ws' : classifyToken(part, dict) });
+    pos += part.length;
+  }
+  // Resolve ambiguous short words: English if a neighbouring word is English, otherwise Bopomofo.
+  const words = toks.filter((t) => t.cls !== 'ws');
+  words.forEach((t, i) => {
+    if (t.cls !== 'amb') return;
+    const near = (dir) => {
+      for (let j = i + dir; j >= 0 && j < words.length; j += dir) if (words[j].cls !== 'amb') return words[j].cls;
+      return null;
+    };
+    t.cls = near(-1) === 'en' || near(1) === 'en' ? 'en' : 'zh';
+  });
+  return toks;
+}
+
+/**
+ * Like parse(), but English words are kept verbatim:
+ * "su3ul4eo3ji3 access 8 " -> 你要給我 access 阿
+ */
+function parseMixed(raw, dict) {
+  // Caps Lock on: everything upper-case -> treat as lower-case keystrokes.
+  const text = /[A-Z]/.test(raw) && !/[a-z]/.test(raw) ? raw.toLowerCase() : raw;
+  const items = [];
+  const pushLit = (t) => {
+    const last = items[items.length - 1];
+    if (last && last.type === 'lit') last.text += t;
+    else items.push({ type: 'lit', text: t });
+  };
+  let group = '';
+  const flushGroup = () => {
+    if (!group) return;
+    for (const it of parse(group)) if (it.type === 'lit') pushLit(it.text); else items.push(it);
+    group = '';
+  };
+  for (const t of tokenize(text, dict)) {
+    if (t.cls === 'zh') group += t.text;
+    // Whitespace after Bopomofo stays with it: the first space may be the 1st-tone key.
+    else if (t.cls === 'ws' && group) group += t.text;
+    else {
+      flushGroup();
+      pushLit(t.text);
+    }
+  }
+  flushGroup();
+  return items;
+}
+
+/**
+ * For text typed before the caret (e.g. "hello 5k4g4"), find where the gibberish starts:
+ * the first Bopomofo word. Returns an index into `run` (run.length if there is none).
+ */
+function gibberishStart(run, dict) {
+  const first = tokenize(run, dict).find((t) => t.cls === 'zh');
+  return first ? first.start : run.length;
+}
+
+class Dictionary {
+  /**
+   * @param {Record<string,string>} json    reading -> "word score|word score"
+   * @param {Record<string,string>} [bigram] char -> "<next char><score char>..." (see tools/build-bigram.mjs)
+   */
+  constructor(json, bigram = null, opts = {}) {
+    this.raw = json;
+    this.bigram = bigram;
+    this.cache = new Map();
+    // CONTEXT: weight of the character-pair bonus; TOPK: alternatives per reading to consider;
+    // BEAM: how many partial sentences to keep per position.
+    this.opts = { CONTEXT: 1, INNER: 0.7, TOPK: 12, BEAM: 24, ...opts };
+  }
+  /** How much more often character b follows a than by chance (log10 scale, 0 if unknown). */
+  pair(a, b) {
+    const s = this.bigram?.[a];
+    if (!s) return 0;
+    const i = s.indexOf(b);
+    return i < 0 ? 0 : (s.charCodeAt(i + 1) - 48) / 10;
+  }
+  has(reading) {
+    return reading in this.raw;
+  }
+  lookup(reading) {
+    let list = this.cache.get(reading);
+    if (!list) {
+      const s = this.raw[reading];
+      list = s
+        ? s.split('|').map((e) => {
+            const i = e.lastIndexOf(' ');
+            return { word: e.slice(0, i), score: Number(e.slice(i + 1)) };
+          })
+        : [];
+      this.cache.set(reading, list);
+    }
+    return list;
+  }
+}
+
+const MAX_LEN = 6;
+
+/**
+ * Decode parsed items.
+ * @param pins Map(syllableIndex -> {len, word}) user-fixed choices.
+ * @returns {segments, text, syllables}
+ *   segments: [{type:'word', start, len, word, reading} | {type:'lit', text}]
+ */
+function decode(items, dict, pins = new Map()) {
+  const syllables = [];
+  const segments = [];
+  let run = [];
+  const flushRun = () => {
+    if (!run.length) return;
+    const base = syllables.length;
+    syllables.push(...run);
+    segments.push(...viterbi(run, base, dict, pins));
+    run = [];
+  };
+  for (const it of items) {
+    if (it.type === 'syl') run.push(it.bpmf);
+    else {
+      flushRun();
+      segments.push({ type: 'lit', text: it.text });
+    }
+  }
+  flushRun();
+  const text = segments.map((s) => (s.type === 'lit' ? s.text : s.word)).join('');
+  return { segments, text, syllables };
+}
+
+function viterbi(run, base, dict, pins) {
+  const n = run.length;
+  const { CONTEXT, INNER, TOPK, BEAM } = dict.opts;
+  const useContext = !!dict.bigram && CONTEXT > 0;
+  const pinAt = new Map();
+  const covered = new Array(n).fill(-1); // index of the pin start covering position k
+  for (const [p, pin] of pins) {
+    const s = p - base;
+    if (s < 0 || s >= n || s + pin.len > n) continue;
+    pinAt.set(s, pin);
+    for (let k = s; k < s + pin.len; k++) covered[k] = s;
+  }
+  // Context bonus for putting `word` after a sentence whose last character is `last`.
+  const bonus = (last, word) => {
+    if (!useContext) return 0;
+    let b = last ? CONTEXT * dict.pair(last, word[0]) : 0;
+    if (INNER) for (let k = 1; k < word.length; k++) b += INNER * dict.pair(word[k - 1], word[k]);
+    return b;
+  };
+  // states[j]: Map(last character -> best partial sentence ending at j with that character)
+  const states = Array.from({ length: n + 1 }, () => new Map());
+  states[0].set('', { score: 0, prev: null });
+  const relax = (j, word, last, score, prev, start, len) => {
+    const cur = states[j].get(last);
+    if (!cur || score > cur.score) states[j].set(last, { score, prev, start, len, word });
+  };
+  for (let i = 0; i < n; i++) {
+    if (!states[i].size) continue;
+    if (covered[i] >= 0 && covered[i] !== i) continue;
+    // keep only the best few partial sentences (beam search)
+    let from = [...states[i].entries()];
+    if (from.length > BEAM) from = from.sort((a, b) => b[1].score - a[1].score).slice(0, BEAM);
+    const edges = []; // [len, word, score]
+    if (pinAt.has(i)) {
+      const pin = pinAt.get(i);
+      edges.push([pin.len, pin.word, 0]); // pinned choice
+    } else {
+      for (let len = 1; len <= MAX_LEN && i + len <= n; len++) {
+        let ok = true;
+        for (let k = i + 1; k < i + len; k++) if (covered[k] >= 0) { ok = false; break; }
+        if (!ok) break;
+        const cands = dict.lookup(run.slice(i, i + len).join('-'));
+        if (cands.length) {
+          const k = useContext ? TOPK : 1;
+          for (let c = 0; c < Math.min(k, cands.length); c++) edges.push([len, cands[c].word, cands[c].score]);
+        } else if (len === 1) edges.push([1, run[i], UNKNOWN_SCORE]);
+      }
+    }
+    for (const [last, st] of from) {
+      for (const [len, word, sc] of edges) {
+        const isZh = !/^[ㄅ-ㄩ]/.test(word);
+        const end = isZh ? word[word.length - 1] : '';
+        relax(i + len, word, end, st.score + sc + (isZh ? bonus(last, word) : 0), st, i, len);
+      }
+    }
+  }
+  let bestEnd = null;
+  for (const st of states[n].values()) if (!bestEnd || st.score > bestEnd.score) bestEnd = st;
+  const out = [];
+  for (let st = bestEnd; st && st.prev; st = st.prev) {
+    out.push({ type: 'word', start: base + st.start, len: st.len, word: st.word,
+      reading: run.slice(st.start, st.start + st.len).join('-') });
+  }
+  return out.reverse();
+}
+
+/** Candidates starting at syllable index `pos`: longest phrases first, like an IME. */
+function candidates(syllables, pos, dict, limit = 60) {
+  const res = [];
+  for (let len = Math.min(MAX_LEN, syllables.length - pos); len >= 1; len--) {
+    const reading = syllables.slice(pos, pos + len).join('-');
+    for (const c of dict.lookup(reading)) res.push({ len, word: c.word, reading });
+  }
+  if (!res.length) res.push({ len: 1, word: syllables[pos], reading: syllables[pos] });
+  return res.slice(0, limit);
+}
+
+/** One-shot convenience. */
+function convert(raw, dict) {
+  return decode(parseMixed(raw, dict), dict).text;
+}
+
+
+const $ = (id) => document.getElementById(id);
+const keysEl = $('keys'), resultEl = $('result'), candsEl = $('cands'), copyBtn = $('copy'), statusEl = $('status');
+let dict = null, raw = '', pins = new Map(), result = null, active = null;
+
+const EXAMPLES = [
+  ['5k4u;4 OK a8 ', '這樣 OK 嗎'],
+  ['1; ji3 check u vu84', '幫我 check 一下'],
+  ['5k4ek7 bug ji3x96vu. ', '這個 bug 我來修'],
+  ['5k4g4j;4ru4fu, gj bj4z83', '這是忘記切輸入法'],
+];
+for (const [keys, zh] of EXAMPLES) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'chip';
+  b.innerHTML = '<code></code><span></span>';
+  b.querySelector('code').textContent = keys.trim();
+  b.querySelector('span').textContent = zh;
+  b.onclick = () => setInput(keys);
+  $('examples').appendChild(b);
+}
+
+// Dachen keyboard reference, built from the engine's own key maps
+const ROWS = ['1234567890-', 'qwertyuiop', 'asdfghjkl;', 'zxcvbnm,./'];
+const symbolOf = (k) => INITIALS[k] ?? MEDIALS[k] ?? FINALS[k] ?? ({ '3': 'ˇ', '4': 'ˋ', '6': 'ˊ', '7': '˙' })[k] ?? '';
+const keyEls = new Map();
+for (const row of ROWS) {
+  const r = document.createElement('div'); r.className = 'kb-row';
+  for (const k of row) {
+    const el = document.createElement('div');
+    el.className = 'key' + ('3467'.includes(k) ? ' tone' : '');
+    el.innerHTML = '<span class="k"></span><span class="z"></span>';
+    el.querySelector('.k').textContent = k.toUpperCase();
+    el.querySelector('.z').textContent = symbolOf(k);
+    r.appendChild(el); keyEls.set(k, el);
+  }
+  $('kb').appendChild(r);
+}
+{
+  const r = document.createElement('div'); r.className = 'kb-row'; r.style.marginLeft = '140px';
+  const el = document.createElement('div'); el.className = 'key space tone';
+  el.innerHTML = '<span class="k">SPACE</span><span class="z">一聲</span>';
+  r.appendChild(el); keyEls.set(' ', el); $('kb').appendChild(r);
+}
+
+function setInput(v) {
+  keysEl.value = v;
+  onInput();
+  keysEl.focus();
+}
+function onInput() {
+  raw = keysEl.value; pins = new Map(); active = null;
+  render();
+}
+keysEl.addEventListener('input', onInput);
+$('clear').onclick = () => setInput('');
+
+function highlightKeys() {
+  const used = new Set(raw.toLowerCase());
+  for (const [k, el] of keyEls) el.classList.toggle('used', used.has(k));
+}
+
+function render() {
+  highlightKeys();
+  copyBtn.disabled = !raw.trim() || !dict;
+  if (!dict) return;
+  resultEl.textContent = '';
+  if (!raw.trim()) {
+    resultEl.innerHTML = '<span class="empty">結果會出現在這裡</span>';
+    candsEl.hidden = true;
+    return;
+  }
+  result = decode(parseMixed(raw, dict), dict, pins);
+  for (const seg of result.segments) {
+    if (seg.type === 'lit') {
+      const s = document.createElement('span'); s.className = 'lit'; s.textContent = seg.text;
+      resultEl.appendChild(s);
+      continue;
+    }
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'word' + (seg.start === active ? ' active' : '') + (pins.has(seg.start) ? ' picked' : '');
+    b.textContent = seg.word;
+    b.title = seg.reading.replaceAll('-', ' ');
+    b.onclick = () => { active = active === seg.start ? null : seg.start; render(); };
+    resultEl.appendChild(b);
+  }
+  renderCands();
+}
+
+function renderCands() {
+  candsEl.textContent = '';
+  candsEl.hidden = active == null;
+  if (active == null) return;
+  const current = result.segments.find((s) => s.type === 'word' && s.start === active);
+  for (const c of candidates(result.syllables, active, dict)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'cand' + (current && c.word === current.word && c.len === current.len ? ' current' : '');
+    b.textContent = c.word;
+    b.onclick = () => choose(c);
+    candsEl.appendChild(b);
+  }
+}
+
+function choose(c) {
+  const pos = active;
+  for (const [p, pin] of [...pins]) if (p < pos + c.len && pos < p + pin.len) pins.delete(p);
+  pins.set(pos, { len: c.len, word: c.word });
+  active = null;
+  render();
+}
+
+copyBtn.onclick = async () => {
+  const text = result?.text ?? '';
+  try {
+    await navigator.clipboard.writeText(text);
+    statusEl.textContent = '已複製';
+  } catch {
+    const r = document.createRange(); r.selectNodeContents(resultEl);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    statusEl.textContent = '請按 Ctrl+C 複製';
+  }
+  setTimeout(() => (statusEl.textContent = ''), 1800);
+};
+
+keysEl.value = EXAMPLES[0][0];
+raw = keysEl.value;
+highlightKeys();
+try {
+  const [d, b] = await Promise.all(['dict.json', 'bigram.json'].map((f) => fetch(f).then((r) => {
+    if (!r.ok) throw new Error(f + ' ' + r.status);
+    return r.json();
+  })));
+  dict = new Dictionary(d, b);
+  render();
+} catch (e) {
+  resultEl.innerHTML = '<span class="empty">詞庫載入失敗，請重新整理頁面再試一次。</span>';
+}
+</script>
