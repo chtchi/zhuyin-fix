@@ -4,7 +4,7 @@ const require = createRequire(process.env.PW_DIR + '/');
 const { chromium } = require('playwright');
 const EXT = process.env.EXT;
 const engine = await import(EXT + '/engine.js');
-const dict = new engine.Dictionary(JSON.parse(fs.readFileSync(EXT + '/dict.json', 'utf8')));
+const dict = new engine.Dictionary(JSON.parse(fs.readFileSync(EXT + '/dict.json', 'utf8')), JSON.parse(fs.readFileSync(EXT + '/bigram.json', 'utf8')));
 const OUT = process.env.OUT;
 
 const ctx = await chromium.launchPersistentContext(OUT + '/profile', {
@@ -36,25 +36,25 @@ check('undo restores gibberish', await val('#ta'), 'hello 5k4g4j;4ru4fu, gj bj4z
 const raw = '5k4ek7jp4wu6ji3ap6vu84h4d9 cjo4y94wl3xjp4';
 await page.fill('#ta', ''); await page.click('#ta'); await page.keyboard.type(raw);
 await trig(); await page.waitForTimeout(800);
-check('before pick', await val('#ta'), '這個問題我們下次開會在討論');
+check('before pick (context picks 再)', await val('#ta'), '這個問題我們下次開會再討論');
 const r = engine.decode(engine.parse(raw), dict);
 const words = r.segments.filter((s) => s.type === 'word');
-const idx = words.findIndex((s) => s.word === '在');
+const idx = words.findIndex((s) => s.word === '再');
 for (let i = 0; i < idx; i++) await page.keyboard.press('ArrowRight');
 const cands = engine.candidates(r.syllables, words[idx].start, dict);
-const from = cands.findIndex((c) => c.word === '在' && c.len === 1);
-const ci = cands.findIndex((c) => c.word === '再');
+const from = cands.findIndex((c) => c.word === '再' && c.len === 1);
+const ci = cands.findIndex((c) => c.word === '在' && c.len === 1);
 const tabs = (ci - from + cands.length) % cands.length;
 for (let t = 0; t < tabs; t++) await page.keyboard.press('Tab');
 await page.waitForTimeout(800);
-check('Tab cycles in place', await val('#ta'), '這個問題我們下次開會再討論');
+check('Tab cycles in place', await val('#ta'), '這個問題我們下次開會在討論');
 await page.screenshot({ path: OUT + '/picked.png' });
 await page.keyboard.press('Enter'); await page.waitForTimeout(800);
-check('after pick 再', await val('#ta'), '這個問題我們下次開會再討論');
+check('after pick 在', await val('#ta'), '這個問題我們下次開會在討論');
 // 4. not learned: each conversion starts fresh
 await page.fill('#ta', ''); await page.click('#ta'); await page.keyboard.type(raw);
 await trig(); await page.waitForTimeout(800); await page.keyboard.press('Escape');
-check('choices are not remembered', await val('#ta'), '這個問題我們下次開會在討論');
+check('choices are not remembered', await val('#ta'), '這個問題我們下次開會再討論');
 
 // 5. input with selection in the middle
 await page.click('#inp'); await page.keyboard.type('abc su3cl3 xyz');

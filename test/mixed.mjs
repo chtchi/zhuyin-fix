@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { Dictionary, convert, gibberishStart } from '../extension/engine.js';
-const dict = new Dictionary(JSON.parse(fs.readFileSync(new URL('../extension/dict.json', import.meta.url))));
+const dict = new Dictionary(JSON.parse(fs.readFileSync(new URL('../extension/dict.json', import.meta.url))),
+  JSON.parse(fs.readFileSync(new URL('../extension/bigram.json', import.meta.url))));
 const cases = [
   ['su3ul4eo3ji3 access 8 ', '你要給我 access 啊'],
   ['5k4g4j;4ru4fu, gj bj4z83', '這是忘記切輸入法'],

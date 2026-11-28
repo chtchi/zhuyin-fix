@@ -1,0 +1,4 @@
+dict.json   — derived from McBopomofo data (MIT License, see LICENSE-McBopomofo.txt)
+bigram.json — character-pair statistics computed from:
+              * Chinese Wikipedia (CC BY-SA 4.0), https://zh.wikipedia.org
+              * Mozilla Common Voice zh-TW sentences (CC0), https://github.com/common-voice/common-voice

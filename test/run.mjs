@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { Dictionary, convert, parse } from '../extension/engine.js';
-const dict = new Dictionary(JSON.parse(fs.readFileSync(new URL('../extension/dict.json', import.meta.url))));
+const dict = new Dictionary(JSON.parse(fs.readFileSync(new URL('../extension/dict.json', import.meta.url))),
+  JSON.parse(fs.readFileSync(new URL('../extension/bigram.json', import.meta.url))));
 // reverse map bpmf -> keys, char -> best single reading (for generating tests)
 const K = {}; const src = fs.readFileSync(new URL('../extension/engine.js', import.meta.url), 'utf8');
 for (const m of src.matchAll(/'?([^\s':,]+|,|')'?: '([ㄅ-ㄩ])'/g)) K[m[2]] = m[1];

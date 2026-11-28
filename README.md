@@ -35,16 +35,20 @@ test/
   e2e.mjs                  Playwright 端對端測試（需要另外裝 playwright）
 ```
 
-選字方法：把每個連續片段的所有詞典詞彙排成網格，用 unigram 詞頻做 Viterbi 找最佳路徑，
-與小麥注音的 Gramambular 引擎相同概念。 -->
+選字方法：把每個連續片段的所有詞典詞彙排成網格，用詞頻加上「相鄰字搭配」（字的 bigram PMI）
+做 beam search 找最佳句子。詞頻部分與小麥注音的 Gramambular 引擎相同概念；上下文統計見 `tools/corpus/`。
+
+準確度（沒用來統計或調參數的句子，逐字正確率）：口語句 91.8% → 93.9%，維基句 88.4% → 91.6%。 -->
 
 ## 已知限制
 
 - 只支援標準（大千）鍵盤配置
 - Google Docs 用自己畫的畫布，不能直接取代（可以在 Docs 裡選取後用右鍵，結果會複製到剪貼簿——待做）
-- 只看單詞詞頻，「再/在」「程式/城市」這種要靠上下文的會選錯，需要用 Tab 手動換（刻意不記住選字：同一個音在不同語境要用不同字，例如「試試看」和「是這樣」）
+- 上下文只看相鄰的字，「程式/城市」這種前後字幫不上忙的還是會選錯，需要用 Tab 手動換（刻意不記住選字：同一個音在不同語境要用不同字，例如「試試看」和「是這樣」）
 
 ## 授權
+
+上下文統計（`bigram.json`）由中文維基百科（CC BY-SA 4.0）與 Mozilla Common Voice 台灣華語句子（CC0）計算而來，見 `extension/DATA-SOURCES.txt`。
 
 詞庫資料來自 [McBopomofo 小麥注音](https://github.com/openvanilla/McBopomofo)，MIT License，
 見 `tools/mcbopomofo-data-src/LICENSE`。

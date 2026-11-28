@@ -3,8 +3,9 @@ import { Dictionary, parseMixed, decode, candidates, gibberishStart } from './en
 let dictPromise = null;
 function getDict() {
   dictPromise ??= (async () => {
-    const json = await (await fetch(chrome.runtime.getURL('dict.json'))).json();
-    return new Dictionary(json);
+    const load = async (f) => (await fetch(chrome.runtime.getURL(f))).json();
+    const [json, bigram] = await Promise.all([load('dict.json'), load('bigram.json')]);
+    return new Dictionary(json, bigram);
   })();
   return dictPromise;
 }

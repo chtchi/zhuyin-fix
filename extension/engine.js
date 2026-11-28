@@ -177,10 +177,24 @@ export function gibberishStart(run, dict) {
 }
 
 export class Dictionary {
-  /** @param {Record<string,string>} json  reading -> "word score|word score" */
-  constructor(json) {
+  /**
+   * @param {Record<string,string>} json    reading -> "word score|word score"
+   * @param {Record<string,string>} [bigram] char -> "<next char><score char>..." (see tools/build-bigram.mjs)
+   */
+  constructor(json, bigram = null, opts = {}) {
     this.raw = json;
+    this.bigram = bigram;
     this.cache = new Map();
+    // CONTEXT: weight of the character-pair bonus; TOPK: alternatives per reading to consider;
+    // BEAM: how many partial sentences to keep per position.
+    this.opts = { CONTEXT: 1, INNER: 0.7, TOPK: 12, BEAM: 24, ...opts };
+  }
+  /** How much more often character b follows a than by chance (log10 scale, 0 if unknown). */
+  pair(a, b) {
+    const s = this.bigram?.[a];
+    if (!s) return 0;
+    const i = s.indexOf(b);
+    return i < 0 ? 0 : (s.charCodeAt(i + 1) - 48) / 10;
   }
   has(reading) {
     return reading in this.raw;
@@ -234,54 +248,66 @@ export function decode(items, dict, pins = new Map()) {
 
 function viterbi(run, base, dict, pins) {
   const n = run.length;
-  // blocked[k] = true if position k is strictly inside or at a pinned span (except its start)
+  const { CONTEXT, INNER, TOPK, BEAM } = dict.opts;
+  const useContext = !!dict.bigram && CONTEXT > 0;
   const pinAt = new Map();
-  const covered = new Array(n).fill(-1); // index of pin start covering k
+  const covered = new Array(n).fill(-1); // index of the pin start covering position k
   for (const [p, pin] of pins) {
     const s = p - base;
     if (s < 0 || s >= n || s + pin.len > n) continue;
     pinAt.set(s, pin);
     for (let k = s; k < s + pin.len; k++) covered[k] = s;
   }
-  const best = new Array(n + 1).fill(-Infinity);
-  const back = new Array(n + 1).fill(null);
-  best[0] = 0;
+  // Context bonus for putting `word` after a sentence whose last character is `last`.
+  const bonus = (last, word) => {
+    if (!useContext) return 0;
+    let b = last ? CONTEXT * dict.pair(last, word[0]) : 0;
+    if (INNER) for (let k = 1; k < word.length; k++) b += INNER * dict.pair(word[k - 1], word[k]);
+    return b;
+  };
+  // states[j]: Map(last character -> best partial sentence ending at j with that character)
+  const states = Array.from({ length: n + 1 }, () => new Map());
+  states[0].set('', { score: 0, prev: null });
+  const relax = (j, word, last, score, prev, start, len) => {
+    const cur = states[j].get(last);
+    if (!cur || score > cur.score) states[j].set(last, { score, prev, start, len, word });
+  };
   for (let i = 0; i < n; i++) {
-    if (best[i] === -Infinity) continue;
+    if (!states[i].size) continue;
     if (covered[i] >= 0 && covered[i] !== i) continue;
+    // keep only the best few partial sentences (beam search)
+    let from = [...states[i].entries()];
+    if (from.length > BEAM) from = from.sort((a, b) => b[1].score - a[1].score).slice(0, BEAM);
+    const edges = []; // [len, word, score]
     if (pinAt.has(i)) {
       const pin = pinAt.get(i);
-      const sc = best[i]; // pinned choice: free
-      if (sc > best[i + pin.len]) {
-        best[i + pin.len] = sc;
-        back[i + pin.len] = { start: i, len: pin.len, word: pin.word };
+      edges.push([pin.len, pin.word, 0]); // pinned choice
+    } else {
+      for (let len = 1; len <= MAX_LEN && i + len <= n; len++) {
+        let ok = true;
+        for (let k = i + 1; k < i + len; k++) if (covered[k] >= 0) { ok = false; break; }
+        if (!ok) break;
+        const cands = dict.lookup(run.slice(i, i + len).join('-'));
+        if (cands.length) {
+          const k = useContext ? TOPK : 1;
+          for (let c = 0; c < Math.min(k, cands.length); c++) edges.push([len, cands[c].word, cands[c].score]);
+        } else if (len === 1) edges.push([1, run[i], UNKNOWN_SCORE]);
       }
-      continue;
     }
-    for (let len = 1; len <= MAX_LEN && i + len <= n; len++) {
-      // can't cross into a pinned span
-      let ok = true;
-      for (let k = i + 1; k < i + len; k++) if (covered[k] >= 0) { ok = false; break; }
-      if (!ok) break;
-      const reading = run.slice(i, i + len).join('-');
-      const cands = dict.lookup(reading);
-      let word, score;
-      if (cands.length) ({ word, score } = cands[0]);
-      else if (len === 1) { word = run[i]; score = UNKNOWN_SCORE; }
-      else continue;
-      const sc = best[i] + score;
-      if (sc > best[i + len]) {
-        best[i + len] = sc;
-        back[i + len] = { start: i, len, word };
+    for (const [last, st] of from) {
+      for (const [len, word, sc] of edges) {
+        const isZh = !/^[ㄅ-ㄩ]/.test(word);
+        const end = isZh ? word[word.length - 1] : '';
+        relax(i + len, word, end, st.score + sc + (isZh ? bonus(last, word) : 0), st, i, len);
       }
     }
   }
+  let bestEnd = null;
+  for (const st of states[n].values()) if (!bestEnd || st.score > bestEnd.score) bestEnd = st;
   const out = [];
-  for (let j = n; j > 0; ) {
-    const b = back[j];
-    out.push({ type: 'word', start: base + b.start, len: b.len, word: b.word,
-      reading: run.slice(b.start, b.start + b.len).join('-') });
-    j = b.start;
+  for (let st = bestEnd; st && st.prev; st = st.prev) {
+    out.push({ type: 'word', start: base + st.start, len: st.len, word: st.word,
+      reading: run.slice(st.start, st.start + st.len).join('-') });
   }
   return out.reverse();
 }
