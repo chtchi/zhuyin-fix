@@ -19,7 +19,7 @@
 ・點工具列的圖示，也可以貼上亂碼轉換、一鍵複製
 
 ━━ 特色 ━━
-・中英夾雜也沒問題：「su3ul4eo3ji3 access 8」→「你要給我 access 啊」，英文單字保留原樣
+・中英夾雜也沒問題：「5k4u;4 OK a8」→「這樣 OK 嗎」、「1; ji3 check u vu84」→「幫我 check 一下」，英文單字保留原樣
 ・會看上下文選字：「開會再討論」不會變成「開會在討論」
 ・支援標準（大千）注音鍵盤配置
 
@@ -48,7 +48,7 @@ HOW TO USE
 • Click the toolbar icon to paste text and convert it there
 
 FEATURES
-• Mixed Chinese and English: English words are kept as typed
+• Mixed Chinese and English: English words are kept as typed, e.g. "1; ji3 check u vu84" → 幫我 check 一下
 • Context-aware character choice
 • Standard (Dachen) Zhuyin keyboard layout
 

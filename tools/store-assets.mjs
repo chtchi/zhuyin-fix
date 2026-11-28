@@ -34,8 +34,8 @@ const css = `
 const scenes = {
   main: { h1: '忘記切注音？<br><em>一鍵</em>變回中文', p: '打成 <code>5k4g4</code> 這種英文亂碼時，選起來按 <kbd>Alt</kbd> + <kbd>Z</kbd>，馬上轉成繁體中文。',
     msgs: [['in', '明天的會議要改時間嗎？'], ['out', '我問一下大家']], keys: '5k4ek7jp4wu6ji3ap6vu84h4d9 cjo4y94wl3xjp4', before: true },
-  english: { h1: '中英夾雜？<br>英文<em>保留原樣</em>', p: '只轉換注音亂碼，<code>access</code>、<code>deploy</code> 這些英文單字不會被亂改。',
-    msgs: [['in', '權限的部分處理好了嗎'], ['out', '還沒耶']], keys: 'su3ul4eo3ji3 access 8 ', before: true },
+  english: { h1: '中英夾雜？<br>英文<em>保留原樣</em>', p: '只轉換注音亂碼，「OK」「check」這些英文單字不會被亂改。',
+    msgs: [['in', '報告進度如何？'], ['out', '差不多了']], keys: 'vu,3cl3xk71; ji3 check u vu84', before: true },
   tab: { h1: '選錯字？<br>按 <em>Tab</em> 換一個', p: '轉換後會跳出選字列，<kbd>Tab</kbd> 換字、<kbd>←</kbd><kbd>→</kbd> 換詞，<kbd>Enter</kbd> 完成。',
     msgs: [['in', '模型訓練得怎麼樣？'], ['out', '還在跑']], keys: 't/6g4ql31j62j/4dk3s/6g4ru4u4wu31j6e.4', tab: true },
 };
@@ -70,7 +70,7 @@ for (const [name, s] of Object.entries(scenes)) {
 const pop = await ctx.newPage();
 await pop.setViewportSize({ width: 360, height: 600 });
 await pop.goto(`chrome-extension://${id}/popup.html`);
-await pop.fill('#in', 'ji3ru42k7 deploy 2l4 production 5k4ek7 ');
+await pop.fill('#in', '5k4ek7 bug ji3x96vu. ');
 await pop.waitForTimeout(700);
 await pop.setViewportSize({ width: 360, height: await pop.evaluate(() => document.body.getBoundingClientRect().height) });
 const popPng = 'data:image/png;base64,' + (await pop.screenshot()).toString('base64');
