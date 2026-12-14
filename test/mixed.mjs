@@ -18,6 +18,14 @@ const cases = [
   ['covid19 cj94', 'covid19 壞'],
   ['email me@ntu.edu.tw', 'email me@ntu.edu.tw'],
   ['u.4u.3', '又有'],
+  // symbols of one syllable typed out of order (fixed like the Microsoft IME does)
+  ['5/j3', '種'],
+  ['j5/3', '種'],
+  ['k54g4', '這是'],
+  ['lu4', '要'],
+  ['k54ek7jp4wu6ji3ap6vu84h4d9 cjo4y94wl3xjp4', '這個問題我們下次開會再討論'],
+  ['send it to us', 'send it to us'],     // English must not be reordered into Chinese
+  ['ji3 us su3', '我 us 你'],               // ㄋㄧ isn't a real syllable, so "us" stays English
 ];
 let pass = 0;
 for (const [inp, want] of cases) {

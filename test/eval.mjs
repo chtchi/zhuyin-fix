@@ -12,6 +12,9 @@ const bigram = noCtx ? null : JSON.parse(fs.readFileSync(bgPath, 'utf8'));
 const opts = {};
 for (const k of ['CONTEXT', 'INNER', 'TOPK', 'BEAM']) if (process.env[k]) opts[k] = Number(process.env[k]);
 const dict = new Dictionary(raw, bigram, opts);
+const SHUFFLE = Number(process.env.SHUFFLE ?? 0);
+let seed = 42;
+const rand = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
 
 // keystroke encoder (best-scoring reading per word, greedy longest match)
 const K = { 'ㄅ': '1', 'ㄆ': 'q', 'ㄇ': 'a', 'ㄈ': 'z', 'ㄉ': '2', 'ㄊ': 'w', 'ㄋ': 's', 'ㄌ': 'x', 'ㄍ': 'e', 'ㄎ': 'd', 'ㄏ': 'c',
@@ -30,7 +33,12 @@ function encode(zh) {
     for (let L = Math.min(6, cs.length - i); L >= 1; L--) {
       const r = word2r.get(cs.slice(i, i + L).join(''));
       if (!r) continue;
-      for (const syl of r[0].split('-')) { out += [...syl].map((c) => K[c]).join(''); if (!/[ˊˇˋ˙]$/.test(syl)) out += ' '; }
+      for (const syl of r[0].split('-')) {
+        let ks = [...syl].filter((c) => !/[ˊˇˋ˙]/.test(c)).map((c) => K[c]);
+        // SHUFFLE=0.3: type the symbols of 30% of syllables in a random order (fast-typing mistakes)
+        if (SHUFFLE && ks.length > 1 && rand() < SHUFFLE) ks = ks.reverse();
+        out += ks.join('') + (/[ˊˇˋ˙]$/.test(syl) ? K[syl.at(-1)] : ' ');
+      }
       i += L; done = true; break;
     }
     if (!done) return null; // skip sentences with characters we can't type
@@ -47,6 +55,7 @@ for (const f of args) {
     const keys = encode(s);
     if (!keys) continue;
     const got = [...convert(keys, dict)];
+    if (process.env.SHOW) console.log(keys, "→", got.join(""));
     const want = [...s];
     sents++; if (got.join('') === s) ok++;
     chars += want.length; want.forEach((c, i) => { if (got[i] === c) good++; });

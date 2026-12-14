@@ -26,54 +26,71 @@ function keyInfo(ch) {
 }
 
 /**
- * Parse raw keystrokes into items: {type:'syl', bpmf, keys} | {type:'lit', text}.
+ * Parse raw keystrokes into items: {type:'syl', bpmf, keys, lenient, reordered?} | {type:'lit', text}.
+ *
+ * Like the Microsoft Bopomofo IME, the symbols of one syllable may be typed in any order before
+ * the tone key: `5/j3` and `j5/3` both mean ㄓㄨㄥˇ, same as `5j/3`. Each symbol goes into its slot
+ * (initial → medial → final). With `dict`, a reordering is only accepted when the result is a real
+ * syllable; otherwise (and whenever a slot would be filled twice) the keys are split in typing order.
  */
-export function parse(raw) {
+export function parse(raw, dict = null) {
   const text = raw.toLowerCase();
   const items = [];
-  let cur = ['', '', ''];
-  let keys = '';
-  let maxCat = -1;
-  const flush = (tone, lenient = false) => {
-    if (maxCat < 0) return false;
-    items.push({ type: 'syl', bpmf: cur.join('') + tone, keys, lenient });
-    cur = ['', '', ''];
-    keys = '';
-    maxCat = -1;
-    return true;
-  };
+  let group = []; // symbols typed since the last tone key: {cat, sym, ch}
   const lit = (t) => {
     const last = items[items.length - 1];
     if (last && last.type === 'lit') last.text += t;
     else items.push({ type: 'lit', text: t });
   };
+  // Old behaviour: split where a symbol can't follow the previous one (1st tone, lenient).
+  const sequential = (tone, toneKey, lenientEnd) => {
+    let cur = ['', '', ''], keys = '', maxCat = -1;
+    for (const g of group) {
+      if (g.cat <= maxCat) {
+        items.push({ type: 'syl', bpmf: cur.join(''), keys, lenient: true });
+        cur = ['', '', '']; keys = '';
+      }
+      cur[g.cat] = g.sym; keys += g.ch; maxCat = g.cat;
+    }
+    items.push({ type: 'syl', bpmf: cur.join('') + tone, keys: keys + toneKey, lenient: lenientEnd });
+  };
+  const flushGroup = (tone, toneKey, lenientEnd) => {
+    if (!group.length) return;
+    const cats = group.map((g) => g.cat);
+    const inOrder = cats.every((c, i) => i === 0 || c > cats[i - 1]);
+    if (!inOrder && new Set(cats).size === cats.length) {
+      const slots = ['', '', ''];
+      for (const g of group) slots[g.cat] = g.sym;
+      const bpmf = slots.join('') + tone;
+      if (!dict || dict.has(bpmf)) {
+        items.push({ type: 'syl', bpmf, keys: group.map((g) => g.ch).join('') + toneKey, lenient: lenientEnd, reordered: true });
+        group = [];
+        return;
+      }
+    }
+    sequential(tone, toneKey, lenientEnd);
+    group = [];
+  };
   for (const ch of text) {
-    if (ch in TONES && maxCat >= 0) {
-      keys += ch;
-      flush(TONES[ch]);
+    if (ch in TONES && group.length) {
+      flushGroup(TONES[ch], ch, false);
       continue;
     }
     const info = keyInfo(ch);
     if (info) {
-      const [cat, sym] = info;
-      // A component that can't follow the current ones starts a new syllable
-      // (the previous one is treated as 1st tone – lenient for sloppy input).
-      if (cat <= maxCat) flush('', true);
-      cur[cat] = sym;
-      keys += ch;
-      maxCat = cat;
+      group.push({ cat: info[0], sym: info[1], ch });
       continue;
     }
-    flush('', true);
+    flushGroup('', '', true);
     lit(PUNCT[ch] ?? ch);
   }
-  flush('');
+  flushGroup('', '', false);
   return items;
 }
 
 /** True if the whole text looks like cleanly typed Bopomofo keystrokes. */
 export function isCleanZhuyin(raw, dict) {
-  const items = parse(raw);
+  const items = parse(raw, dict);
   if (!items.some((it) => it.type === 'syl')) return false;
   return items.every((it) =>
     it.type === 'syl' ? !it.lenient && dict.has(it.bpmf) : /^[\s，。？！：；、「」『』（）～—]*$/.test(it.text));
@@ -92,7 +109,9 @@ const FULLWIDTH_PUNCT = /^[，。？！：；「」『』（）～—]+$/;
 export function classifyToken(tok, dict) {
   if (/[A-Z]/.test(tok) || /:\/\/|@|^www\./i.test(tok)) return 'en';
   let keys = 0, valid = 0, toned = false, clean = true;
-  for (const it of parse(tok)) {
+  let reordered = false;
+  for (const it of parse(tok, dict)) {
+    if (it.reordered) reordered = true;
     if (it.type === 'syl') {
       keys += it.keys.length;
       const ok = dict.has(it.bpmf);
@@ -105,7 +124,9 @@ export function classifyToken(tok, dict) {
       else clean = false;
     }
   }
-  if (clean && keys) return AMBIGUOUS_EN.has(tok) ? 'amb' : 'zh';
+  // An all-letter word that is only valid Bopomofo after reordering (e.g. "us" -> ㄋㄧ) might be English:
+  // let its neighbours decide, like the short ambiguous words.
+  if (clean && keys) return AMBIGUOUS_EN.has(tok) || (reordered && /^[a-z]+$/.test(tok)) ? 'amb' : 'zh';
   // Mostly-valid Bopomofo with a typo or two still gets converted.
   if (toned && valid / keys >= 0.75) return 'zh';
   return 'en';
@@ -151,7 +172,7 @@ export function parseMixed(raw, dict) {
   let group = '';
   const flushGroup = () => {
     if (!group) return;
-    for (const it of parse(group)) if (it.type === 'lit') pushLit(it.text); else items.push(it);
+    for (const it of parse(group, dict)) if (it.type === 'lit') pushLit(it.text); else items.push(it);
     group = '';
   };
   for (const t of tokenize(text, dict)) {
