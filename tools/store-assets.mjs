@@ -84,13 +84,14 @@ await page.goto('http://stage.local/popup');
 await page.waitForTimeout(500);
 await page.screenshot({ path: `${OUT}/screenshot-popup.png` });
 
-// promo tiles
+// promo tiles: sticky-note yellow with black ink, to match the hand-drawn ㄅ (and stand out from blue tiles)
 const tile = (w, h, big) => `<!doctype html><meta charset=utf-8><style>*{box-sizing:border-box}body{margin:0;width:${w}px;height:${h}px;overflow:hidden;
-  font-family:${FONT};background:linear-gradient(135deg,#0b5cc4,#2f81f7);color:#fff;display:flex;align-items:center;padding:0 ${big ? 110 : 34}px;gap:${big ? 48 : 22}px}
-  .ic{width:${big ? 190 : 104}px;height:${big ? 190 : 104}px;border-radius:${big ? 40 : 22}px;background:#fff;display:grid;place-items:center;box-shadow:0 10px 30px rgba(0,0,0,.2);flex:none}
-  .ic img{width:80%;height:80%} h1{margin:0;font-size:${big ? 72 : 38}px;font-weight:700;letter-spacing:1px}
-  p{margin:${big ? 14 : 6}px 0 0;font-size:${big ? 30 : 17}px;opacity:.92;line-height:1.5}
-  .ex{margin-top:${big ? 26 : 14}px;font:${big ? 30 : 17}px ui-monospace,Consolas,monospace;background:rgba(255,255,255,.16);border-radius:10px;padding:${big ? '10px 20px' : '5px 12px'};display:inline-block}
+  font-family:${FONT};background:#ffd84a;color:#141414;display:flex;align-items:center;padding:0 ${big ? 110 : 34}px;gap:${big ? 48 : 22}px}
+  .ic{width:${big ? 190 : 104}px;height:${big ? 190 : 104}px;border-radius:${big ? 40 : 22}px;background:#fff;display:grid;place-items:center;flex:none;
+    box-shadow:${big ? 10 : 6}px ${big ? 10 : 6}px 0 #141414}
+  .ic img{width:80%;height:80%} h1{margin:0;font-size:${big ? 72 : 38}px;font-weight:900;letter-spacing:1px}
+  p{margin:${big ? 14 : 6}px 0 0;font-size:${big ? 30 : 17}px;color:#3a3320;line-height:1.5}
+  .ex{margin-top:${big ? 26 : 14}px;font:${big ? 30 : 17}px ui-monospace,Consolas,monospace;background:#141414;color:#ffd84a;border-radius:10px;padding:${big ? '10px 20px' : '5px 12px'};display:inline-block}
   .ex b{font-family:${FONT};font-weight:700}</style>
   <div class=ic><img src="${rawIcon}"></div><div><h1>注音救星</h1><p>忘記切輸入法？一鍵變回中文</p><div class=ex>su3cl3 → <b>你好</b></div></div>`;
 for (const [name, w, h, big] of [['promo-small-440x280', 440, 280, false], ['promo-marquee-1400x560', 1400, 560, true]]) {
