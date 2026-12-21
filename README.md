@@ -47,7 +47,7 @@ test/
 ## 已知限制
 
 - 只支援標準（大千）鍵盤配置
-- Google Docs、Google 網址欄位等不支援 extension 操作的輸入框則無法使用
+- Google Docs、Chrome 網址列、`chrome://` 頁面（設定、新分頁等）、Chrome 線上應用程式商店等不支援 extension 操作的地方無法使用
 - 靠上下文猜測中文字並非萬能，猜錯時仍然需要手動選字
 
 ## 授權
